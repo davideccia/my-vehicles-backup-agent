@@ -21,14 +21,15 @@ the Go code, then the Flutter client.
 
 ## Current state
 
-- **Phase 0 complete:** the crate compiles (`cargo check`/`clippy -D warnings`/
-  `fmt` clean); `main.rs` runs an actix-web server with a working
-  `/healthcheck` (200 `{"status":"ok"}`, smoke-tested). Module skeleton with
-  frozen interfaces in place; stubs are `todo!()` pending Phases 1A–1D.
-  `#![expect(dead_code)]` in `main.rs` is a scaffold aid — remove in Phase 2.
+- **Phases 0–1 complete:** all domain layers implemented and unit-tested
+  (store+SQL migrations, validation, middleware, ping, backup/dashboard
+  handlers) — 183 tests green, clippy/fmt clean, no stubs left.
+  `main.rs` still registers only `/healthcheck`: full route/middleware/store
+  wiring + contract tests are Phase 2. `#![expect(dead_code)]` in `main.rs`
+  is a scaffold aid — remove in Phase 2.
 - Dependencies: actix-web 4, sqlx 0.8 (sqlite), serde/serde_json, tokio,
   chrono, subtle, tracing/tracing-subscriber, async-trait, thiserror.
-- No tests, no CI, no README, nothing committed to git yet.
+- No CI, no README yet (Phase 3).
 
 ## Target contract (summary — full detail in the wire contract doc)
 
@@ -158,49 +159,63 @@ If a frozen interface turns out wrong, **stop and report** — do not change
 shared files unilaterally (the integrator resolves it in Phase 2).
 
 **Agent A — Store (files: `store/**`, `src/migrations` if separate)**
-- [ ] sqlx SQLite pool setup helper + migrations for the 5 tables mirroring the
+- [x] sqlx SQLite pool setup helper + migrations for the 5 tables mirroring the
       Go migrations (names, types, nullability, PK `id` varchar(36), unique
       `plate_number`, `color` default `#4CAF50`). No FK constraints (parity).
-- [ ] `sync_table`: one transaction; compute `deleted_count` from existing ids
+- [x] `sync_table`: one transaction; compute `deleted_count` from existing ids
       not in payload; delete-all + chunked insert-all (chunk ≤ 200 rows, SQLite
       bind-variable ceiling); `fetch_table`; per-table `count`.
-- [ ] Tests: mirror semantics (replace, wipe on empty, deleted_count math),
+- [x] Tests: mirror semantics (replace, wipe on empty, deleted_count math),
       atomicity (failure leaves table untouched), round-trip of every row shape
       incl. nulls and epoch-day ints. Use in-memory SQLite.
 
 **Agent B — Validation + models (files: `validation/**`, `models.rs`)**
-- [ ] Strict envelope decode: only `version` + `data` keys, else 400; unreadable
+- [x] Strict envelope decode: only `version` + `data` keys, else 400; unreadable
       body → `invalid_body`.
-- [ ] Per-table specs exactly as `backup_specs.go` / wire contract §1.3:
+- [x] Per-table specs exactly as `backup_specs.go` / wire contract §1.3:
       required/optional, enums, JSON type checks, unknown row fields rejected,
       duplicate `id` detection with the Go message format.
-- [ ] Optional fields: accept omitted or `null`; required null → 400.
-- [ ] Tests: one case per rejection class per table, plus happy paths; pure
+- [x] Optional fields: accept omitted or `null`; required null → 400.
+- [x] Tests: one case per rejection class per table, plus happy paths; pure
       unit tests, no DB, no HTTP.
 
 **Agent C — Middleware + ping/health (files: `middleware/**`, `handlers/ping.rs`, `config.rs`, `error.rs`)**
-- [ ] API-key middleware: constant-time compare (`subtle`), 401 body parity;
+- [x] API-key middleware: constant-time compare (`subtle`), 401 body parity;
       unset server key rejects everything protected (Go parity).
-- [ ] Version middleware: GET query / POST body-peek (read body once, restore it
+- [x] Version middleware: GET query / POST body-peek (read body once, restore it
       for the handler — actix `Payload` buffering), 409 body with
       `expected`/`received` (empty string when absent/unparseable).
-- [ ] `/healthcheck` (plain 200, no gates), `/ping` (version-gated, no key) with
+- [x] `/healthcheck` (plain 200, no gates), `/ping` (version-gated, no key) with
       UTC ISO-ms timestamp via `chrono`.
-- [ ] `ApiError` → exact JSON/status mapping incl. 500 `internal_error` + logging.
-- [ ] Tests: actix `test` utils — gate matrices (key ok/bad/missing × version
+- [x] `ApiError` → exact JSON/status mapping incl. 500 `internal_error` + logging.
+- [x] Tests: actix `test` utils — gate matrices (key ok/bad/missing × version
       ok/bad/missing) for GET and POST, ping timestamp format, healthcheck.
 
 **Agent D — Backup + dashboard handlers (files: `handlers/backup.rs`, `handlers/dashboard.rs`)**
-- [ ] 10 backup routes as thin wrappers: decode → validate → `Store::sync_table`
+- [x] 10 backup routes as thin wrappers: decode → validate → `Store::sync_table`
       → 201 counts; GET → `{"version","data"}` echoing the request's version.
-- [ ] `/dashboard/stats`: five counts in the `data` envelope.
-- [ ] Code against the `Store` trait with an in-memory mock (no dependency on
+- [x] `/dashboard/stats`: five counts in the `data` envelope.
+- [x] Code against the `Store` trait with an in-memory mock (no dependency on
       Agent A's completion); wire the real store in Phase 2.
-- [ ] Tests with mock store: status codes, response shapes, validation errors
+- [x] Tests with mock store: status codes, response shapes, validation errors
       surface as 400, store failure → 500 `internal_error`.
 
 **Gate 1 (per agent):** own tests green, `cargo check` clean on the shared
 skeleton, no edits outside owned files.
+
+**Gate 1 PASSED (2026-12-28, verified by integrator):** 183 tests / 0 failed /
+0 ignored; `cargo fmt --check`, `clippy --all-targets --all-features --locked
+-- -D warnings` clean; no `todo!()` left; only owned files changed.
+Notes carried into Phase 2:
+- Middleware order: last `.wrap` runs first → key-first needs
+  `.wrap(from_fn(schema_version)).wrap(from_fn(api_key))`.
+- POST body buffering uses the app `PayloadConfig` (default 256 KB); Go reads
+  unlimited. Raise `PayloadConfig` if real backups exceed it.
+- POST handlers filter `duplicate_id == Some("")` (Go `if dup != ""` parity).
+- Unreachable-via-HTTP null corners (bare `null` body, `version:null`,
+  `data:[null]`) differ slightly from Go in `decode_envelope`; the version
+  middleware 409-gates them first. Re-check in the contract suite.
+- `main.rs` still registers only `/healthcheck`; full wiring is Phase 2.1.
 
 ### Phase 2 — Integration (serial, one agent; the critical gate)
 
@@ -251,8 +266,8 @@ skeleton, no edits outside owned files.
 | Phase | Scope | Mode | Status |
 |---|---|---|---|
 | 0 | Foundations, frozen interfaces | serial | **Done** (2026-12-28, Gate 0 passed) |
-| 1A–1D | Store / validation / middleware+ping / handlers | **4 agents parallel** | Ready |
-| 2 | Integration + contract tests | serial | Blocked on 1 |
+| 1A–1D | Store / validation / middleware+ping / handlers | **4 agents parallel** | **Done** (2026-12-28, Gate 1 passed: 183 tests) |
+| 2 | Integration + contract tests | serial | Ready |
 | 3A–3B | Docker+deployment / README+CI | **2 agents parallel** | Blocked on 2 |
 | 4 | E2E vs real client, release | serial | Blocked on 3 |
 
