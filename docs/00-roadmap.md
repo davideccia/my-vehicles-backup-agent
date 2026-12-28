@@ -21,12 +21,14 @@ the Go code, then the Flutter client.
 
 ## Current state
 
-- **Phases 0–1 complete:** all domain layers implemented and unit-tested
-  (store+SQL migrations, validation, middleware, ping, backup/dashboard
-  handlers) — 183 tests green, clippy/fmt clean, no stubs left.
-  `main.rs` still registers only `/healthcheck`: full route/middleware/store
-  wiring + contract tests are Phase 2. `#![expect(dead_code)]` in `main.rs`
-  is a scaffold aid — remove in Phase 2.
+- **Phases 0–2 complete:** all domain layers implemented, wired and
+  contract-tested — **223 tests green** (187 unit + 36 contract),
+  clippy/fmt clean, no stubs, no `#![expect(dead_code)]`.
+  `src/lib.rs` exposes `configure_app(config, store)`, used by BOTH
+  `main.rs` and `tests/contract.rs` (identical wiring in production and
+  tests). `PayloadConfig` raised to `usize::MAX` (Go reads unlimited).
+  Smoke-tested against the real binary (bind + migrations + full
+  ping/POST/GET/stats round-trip).
 - Dependencies: actix-web 4, sqlx 0.8 (sqlite), serde/serde_json, tokio,
   chrono, subtle, tracing/tracing-subscriber, async-trait, thiserror.
 - No CI, no README yet (Phase 3).
@@ -88,7 +90,8 @@ Full frozen interfaces and parity notes: `docs/01-contract.md`.
 
 ```
 src/
-├── main.rs          # entrypoint: config, pool, migrations, HttpServer, routes
+├── main.rs          # entrypoint: config, pool, migrations, HttpServer
+├── lib.rs           # configure_app(config, store): shared route/middleware wiring
 ├── config.rs        # env → Config { api_key, host, port, db_path, schema_version }
 ├── error.rs         # ApiError implementing ResponseError → exact status/JSON shapes
 ├── middleware/
@@ -219,20 +222,35 @@ Notes carried into Phase 2:
 
 ### Phase 2 — Integration (serial, one agent; the critical gate)
 
-- [ ] 2.1 Replace `todo!()` stubs, wire real store + middleware + handlers in
-      `main.rs` (route table exactly as the contract; middleware scope: key+version
-      group for stats/backup, version-only for ping, none for healthcheck).
-- [ ] 2.2 Resolve any interface drift reported by Phase 1 agents; update
-      `docs/01-contract.md` if signatures changed.
-- [ ] 2.3 **Contract test suite** (`tests/contract.rs`, real HTTP via
-      `actix_web::test` + temp SQLite): replay the wire contract §1 end to end —
-      every endpoint, every error class, full backup sequence (5 POSTs in client
-      order) and restore sequence (5 GETs), empty-table wipe, version mismatch,
-      wrong key. Where possible, generate expectations from the Go reference's
-      `tests/feature/backup_test.go`.
-- [ ] 2.4 `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` all clean.
+- [x] 2.1 Wire real store + middleware + handlers. Added `src/lib.rs` with
+      `configure_app(config, store)` shared by `main.rs` and `tests/contract.rs`
+      (crate is now lib + binary). Route table exactly as the contract:
+      `/healthcheck` bare; `/ping` a wrapped resource (version only);
+      `/dashboard/stats` a wrapped resource and `/backup/*` a wrapped scope
+      (both key+version, `.wrap(schema_version).wrap(api_key)` — last wrap runs
+      first). Removed `#![expect(dead_code)]`; `PayloadConfig::new(usize::MAX)`
+      (Go reads unlimited). `Logger` is applied by the callers (it changes the
+      response body type, which would leak into `configure_app`'s return bound).
+- [x] 2.2 No frozen-interface drift. One wiring-level adjustment: `ping` is now
+      a plain handler fn (no `#[get]` macro) so its resource can carry the
+      version gate alone; `docs/01-contract.md` updated accordingly. The four
+      dead-code warnings surfaced by removing the scaffold suppression were
+      fixed by adding per-table row-passthrough tests (mock `Synced` variants).
+- [x] 2.3 **Contract suite** `tests/contract.rs`: 36 tests, real HTTP via
+      `actix_web::test` + one real temp SQLite per test. Replicates all 13 Go
+      `tests/feature/backup_test.go` cases, the §1.5 backup sequence (5 POSTs in
+      client order + stats reload) and §1.6 restore sequence (5 GETs, exact
+      round-trip incl. nulls/epoch-day ints/floats), plus parity corners:
+      null/omitted `data` wipe, unknown top-level key, null required, type
+      mismatch, malformed body → 409 received "", body-vs-query version,
+      unset server key, fail-fast without cross-table rollback, duplicate empty
+      id → 500 (Go `if dup != ""`), >256 KB payload, unknown table → 404.
+- [x] 2.4 `cargo test` (223 green), `cargo clippy --all-targets --all-features
+      --locked -- -D warnings`, `cargo fmt --check` all clean.
 
-**Gate 2:** full contract suite green. No Phase 3 work merges before this.
+**Gate 2 PASSED (2026-12-28):** 223 tests / 0 failed / 0 ignored; clippy/fmt
+clean; real-binary smoke test OK (healthcheck, ping, POST→GET round-trip,
+stats). Phase 3 is unblocked.
 
 ### Phase 3 — Packaging (2 agents in parallel, after Gate 2)
 
@@ -267,8 +285,8 @@ Notes carried into Phase 2:
 |---|---|---|---|
 | 0 | Foundations, frozen interfaces | serial | **Done** (2026-12-28, Gate 0 passed) |
 | 1A–1D | Store / validation / middleware+ping / handlers | **4 agents parallel** | **Done** (2026-12-28, Gate 1 passed: 183 tests) |
-| 2 | Integration + contract tests | serial | Ready |
-| 3A–3B | Docker+deployment / README+CI | **2 agents parallel** | Blocked on 2 |
+| 2 | Integration + contract tests | serial | **Done** (2026-12-28, Gate 2 passed: 223 tests) |
+| 3A–3B | Docker+deployment / README+CI | **2 agents parallel** | Ready |
 | 4 | E2E vs real client, release | serial | Blocked on 3 |
 
 ## Rules for every agent

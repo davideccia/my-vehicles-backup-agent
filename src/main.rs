@@ -1,19 +1,10 @@
-// Phase 0 skeleton: most interfaces are stubs awaiting Phases 1A–1D.
-// `expect` (not `allow`) so this becomes a warning once Phase 2 wires the
-// stubs up and the suppression is no longer needed — remove it then.
-#![expect(dead_code)]
+use std::sync::Arc;
 
-mod config;
-mod error;
-mod handlers;
-mod middleware;
-mod models;
-mod store;
-mod validation;
-
-use actix_web::{App, HttpServer, middleware::Logger};
-
-use crate::config::Config;
+use actix_web::{HttpServer, middleware::Logger, web};
+use my_vehicles_backup_agent::config::Config;
+use my_vehicles_backup_agent::configure_app;
+use my_vehicles_backup_agent::store::Store;
+use my_vehicles_backup_agent::store::sqlite::SqliteStore;
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
@@ -27,19 +18,18 @@ async fn main() -> std::io::Result<()> {
     let bind_addr = config.bind_addr();
     tracing::info!(addr = %bind_addr, "starting backup agent");
 
-    // Wrap once outside the closure: per-worker `Data::clone` is an Arc
-    // clone, not a deep copy of the config strings.
-    let config = actix_web::web::Data::new(config);
+    let store = SqliteStore::connect(&config.db_path)
+        .await
+        .map_err(std::io::Error::other)?;
+    let store: Arc<dyn Store> = Arc::new(store);
 
-    // Phase 2 wires the store pool, migrations, middleware and the full
-    // route table; Phase 0 registers only the liveness probe.
-    HttpServer::new(move || {
-        App::new()
-            .wrap(Logger::default())
-            .app_data(config.clone())
-            .service(handlers::ping::healthcheck)
-    })
-    .bind(bind_addr)?
-    .run()
-    .await
+    // Wrap once outside the closure: per-worker `Data::clone` is an Arc
+    // clone, not a deep copy of the config or the pool.
+    let config = web::Data::new(config);
+    let store = web::Data::new(store);
+
+    HttpServer::new(move || configure_app(config.clone(), store.clone()).wrap(Logger::default()))
+        .bind(bind_addr)?
+        .run()
+        .await
 }

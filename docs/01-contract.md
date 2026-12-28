@@ -47,10 +47,16 @@ in Phase 2. Sources of truth, in order: wire contract
 | POST | `/backup/vehicle_service_reminders` | yes | yes (body) | `post_vehicle_service_reminders` |
 | GET | `/backup/vehicle_service_reminders` | yes | yes (query) | `get_vehicle_service_reminders` |
 
-Middleware wiring (Phase 2, `main.rs`): `from_fn(api_key)` +
-`from_fn(schema_version)` on the stats/backup scope; `from_fn(schema_version)`
-only on `/ping`; nothing on `/healthcheck`. Register middleware in that order
-(key first, then version — Go group order).
+Middleware wiring (Phase 2, **implemented in `src/lib.rs::configure_app`**,
+shared by `main.rs` and `tests/contract.rs`): `/healthcheck` registered bare;
+`/ping` a `web::resource` wrapped with `from_fn(schema_version)` only;
+`/dashboard/stats` a wrapped `web::resource` and `/backup/*` a wrapped
+`web::scope("/backup")`, both with `.wrap(from_fn(schema_version))
+.wrap(from_fn(api_key))` — the last `.wrap` runs first, so the key is checked
+before the version (Go group order). `Logger::default()` is applied by the
+callers, not inside `configure_app` (it changes the response body type).
+`web::PayloadConfig::new(usize::MAX)`: Go reads the body without a size limit
+(actix's 256 KB default would reject real backups).
 
 ## Exact response bodies
 
@@ -231,7 +237,9 @@ equivalent (`subtle::ConstantTimeEq` on bytes); unset key → always 401.
 ```rust
 // ping.rs
 #[get("/healthcheck")] pub async fn healthcheck() -> HttpResponse; // implemented
-#[get("/ping")] pub async fn ping() -> Result<HttpResponse, ApiError>;
+// Phase 2: plain handler (no route macro) so configure_app can wrap its
+// resource with the version gate alone.
+pub async fn ping() -> Result<HttpResponse, ApiError>;
 
 // dashboard.rs
 pub async fn stats(store: web::Data<Arc<dyn Store>>) -> Result<HttpResponse, ApiError>;
@@ -261,9 +269,25 @@ pipeline themselves.
 | D | `src/handlers/backup.rs`, `src/handlers/dashboard.rs` | everything else |
 
 Shared/frozen: `main.rs`, `Cargo.toml`, `store/mod.rs` trait, this doc.
-`#![expect(dead_code)]` in `main.rs` is a Phase 0 scaffold aid — it warns
-once the stubs are wired; **remove in Phase 2**. Every agent: load the
-`actix-web` skill first (and follow the `rust-best-practices` skill);
-unit-test own code; `cargo check` / `clippy --all-targets --all-features
---locked -- -D warnings` / `fmt` / `test` before reporting done; no commits
-unless asked.
+`#![expect(dead_code)]` in `main.rs` was a Phase 0 scaffold aid — **removed
+in Phase 2** (the surfaced warnings were fixed with per-table row-passthrough
+tests, not suppressions). Every agent: load the `actix-web` skill first (and
+follow the `rust-best-practices` skill); unit-test own code; `cargo check` /
+`clippy --all-targets --all-features --locked -- -D warnings` / `fmt` /
+`test` before reporting done; no commits unless asked.
+
+## Phase 2 integration notes (2026-12-28, Gate 2 passed)
+
+- The crate is now **lib + binary**: `src/lib.rs` exposes the modules and
+  `configure_app(config: web::Data<Config>, store: web::Data<Arc<dyn Store>>)`.
+  `main.rs` only does env config, tracing init, `SqliteStore::connect`
+  (migrations) and `HttpServer`; `tests/contract.rs` builds the same app.
+- `ping` lost its `#[get("/ping")]` macro (a macro service cannot be wrapped
+  per-resource); it is registered as a plain handler on a wrapped resource.
+  `healthcheck` keeps its macro and is registered bare.
+- Two `web::scope("")` do NOT work for grouping: an empty prefix matches
+  every path and the first scope swallows requests destined for later ones
+  (404). Use real prefixes (`/backup`) or per-resource `.wrap`.
+- Contract suite: 36 tests in `tests/contract.rs` (13 Go feature-test
+  replicas + §1.5/§1.6 sequences + parity corners), one real temp SQLite per
+  test, removed on drop. Total: 223 tests green.

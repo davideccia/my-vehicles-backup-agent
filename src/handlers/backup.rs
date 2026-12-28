@@ -1002,6 +1002,124 @@ mod tests {
     }
 
     #[actix_web::test]
+    async fn post_vehicle_refuels_passes_converted_rows_to_store() {
+        let mock = Arc::new(MockStore::new());
+        let store: Arc<dyn Store> = mock.clone();
+        let app = init_service(
+            App::new()
+                .app_data(web::Data::new(store))
+                .route("/table", web::post().to(post_vehicle_refuels)),
+        )
+        .await;
+        let req = TestRequest::post()
+            .uri("/table")
+            .set_payload(envelope(vec![refuel_row("a")]))
+            .to_request();
+        let resp = call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::CREATED);
+
+        let expected = VehicleRefuel {
+            id: "a".to_owned(),
+            tank_status: None,
+            place: None,
+            odometer: None,
+            ..sample_refuel()
+        };
+        let synced = mock.last_sync.lock().unwrap();
+        match synced.as_ref() {
+            Some(Synced::Refuels(rows)) => assert_eq!(rows, &vec![expected]),
+            other => panic!("expected Synced::Refuels, got {other:?}"),
+        }
+    }
+
+    #[actix_web::test]
+    async fn post_vehicle_service_types_passes_converted_rows_to_store() {
+        let mock = Arc::new(MockStore::new());
+        let store: Arc<dyn Store> = mock.clone();
+        let app = init_service(
+            App::new()
+                .app_data(web::Data::new(store))
+                .route("/table", web::post().to(post_vehicle_service_types)),
+        )
+        .await;
+        let req = TestRequest::post()
+            .uri("/table")
+            .set_payload(envelope(vec![service_type_row("a")]))
+            .to_request();
+        let resp = call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::CREATED);
+
+        let expected = VehicleServiceType {
+            id: "a".to_owned(),
+            ..sample_service_type()
+        };
+        let synced = mock.last_sync.lock().unwrap();
+        match synced.as_ref() {
+            Some(Synced::ServiceTypes(rows)) => assert_eq!(rows, &vec![expected]),
+            other => panic!("expected Synced::ServiceTypes, got {other:?}"),
+        }
+    }
+
+    #[actix_web::test]
+    async fn post_vehicle_services_passes_converted_rows_to_store() {
+        let mock = Arc::new(MockStore::new());
+        let store: Arc<dyn Store> = mock.clone();
+        let app = init_service(
+            App::new()
+                .app_data(web::Data::new(store))
+                .route("/table", web::post().to(post_vehicle_services)),
+        )
+        .await;
+        let req = TestRequest::post()
+            .uri("/table")
+            .set_payload(envelope(vec![service_row("a")]))
+            .to_request();
+        let resp = call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::CREATED);
+
+        let expected = VehicleService {
+            id: "a".to_owned(),
+            place: None,
+            notes: None,
+            odometer: None,
+            ..sample_service()
+        };
+        let synced = mock.last_sync.lock().unwrap();
+        match synced.as_ref() {
+            Some(Synced::Services(rows)) => assert_eq!(rows, &vec![expected]),
+            other => panic!("expected Synced::Services, got {other:?}"),
+        }
+    }
+
+    #[actix_web::test]
+    async fn post_vehicle_service_reminders_passes_converted_rows_to_store() {
+        let mock = Arc::new(MockStore::new());
+        let store: Arc<dyn Store> = mock.clone();
+        let app = init_service(
+            App::new()
+                .app_data(web::Data::new(store))
+                .route("/table", web::post().to(post_vehicle_service_reminders)),
+        )
+        .await;
+        let req = TestRequest::post()
+            .uri("/table")
+            .set_payload(envelope(vec![reminder_row("a")]))
+            .to_request();
+        let resp = call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::CREATED);
+
+        let expected = VehicleServiceReminder {
+            id: "a".to_owned(),
+            ..sample_reminder()
+        };
+        let synced = mock.last_sync.lock().unwrap();
+        match synced.as_ref() {
+            Some(Synced::Reminders(rows)) => assert_eq!(rows, &vec![expected]),
+            other => panic!("expected Synced::Reminders, got {other:?}"),
+        }
+    }
+
+    #[actix_web::test]
     async fn post_vehicles_rejects_duplicate_id_with_400() {
         let body = envelope(vec![vehicle_row("a"), vehicle_row("a")]);
         let (status, resp) = call_post(MockStore::new(), web::post().to(post_vehicles), body).await;

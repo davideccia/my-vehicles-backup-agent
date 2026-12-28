@@ -17,7 +17,9 @@ pub async fn healthcheck() -> HttpResponse {
 /// 200 `{"status":"ok","schema_version":"6","timestamp":"<UTC ISO ms>"}`.
 /// Timestamp format: `2026-12-27T10:00:00.000Z` (chrono, UTC, millisecond
 /// precision, literal `Z`). Version gate runs in middleware.
-#[get("/ping")]
+///
+/// Plain handler (no route macro): `configure_app` registers it on a
+/// `web::resource("/ping")` so the version gate can wrap that resource only.
 pub async fn ping() -> Result<HttpResponse, ApiError> {
     // UTC, ISO-8601, millisecond precision, literal `Z` — matches the Go
     // `time.Now().UTC().Format("2006-01-02T15:04:05.000Z")` and the NestJS
@@ -55,7 +57,12 @@ mod tests {
 
     #[actix_web::test]
     async fn ping_timestamp_matches_iso_millisecond_utc_format() {
-        let app = test::init_service(App::new().wrap(from_fn(schema_version)).service(ping)).await;
+        let app = test::init_service(
+            App::new()
+                .wrap(from_fn(schema_version))
+                .route("/ping", web::get().to(ping)),
+        )
+        .await;
         let res = test::call_service(
             &app,
             test::TestRequest::get().uri("/ping?version=6").to_request(),
@@ -92,7 +99,12 @@ mod tests {
 
     #[actix_web::test]
     async fn ping_version_mismatch_is_409() {
-        let app = test::init_service(App::new().wrap(from_fn(schema_version)).service(ping)).await;
+        let app = test::init_service(
+            App::new()
+                .wrap(from_fn(schema_version))
+                .route("/ping", web::get().to(ping)),
+        )
+        .await;
         let res = test::call_service(
             &app,
             test::TestRequest::get().uri("/ping?version=5").to_request(),
@@ -103,7 +115,12 @@ mod tests {
 
     #[actix_web::test]
     async fn ping_missing_version_is_409() {
-        let app = test::init_service(App::new().wrap(from_fn(schema_version)).service(ping)).await;
+        let app = test::init_service(
+            App::new()
+                .wrap(from_fn(schema_version))
+                .route("/ping", web::get().to(ping)),
+        )
+        .await;
         let res =
             test::call_service(&app, test::TestRequest::get().uri("/ping").to_request()).await;
         assert_eq!(res.status(), StatusCode::CONFLICT);
@@ -112,7 +129,12 @@ mod tests {
     #[actix_web::test]
     async fn ping_ignores_api_key_header() {
         // /ping has no key gate: a wrong key must not cause 401.
-        let app = test::init_service(App::new().wrap(from_fn(schema_version)).service(ping)).await;
+        let app = test::init_service(
+            App::new()
+                .wrap(from_fn(schema_version))
+                .route("/ping", web::get().to(ping)),
+        )
+        .await;
         let res = test::call_service(
             &app,
             test::TestRequest::get()
