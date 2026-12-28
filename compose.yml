@@ -1,0 +1,17 @@
+services:
+  app:
+    build:
+      context: .
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      # SQLite-only in v1 — no DB_CONNECTION var (Go parity minus the
+      # Goravel scaffold). Path is relative to WORKDIR /www; the binary
+      # creates the parent directory and runs embedded migrations at startup.
+      DB_DATABASE: storage/database/database.sqlite
+    volumes:
+      # Separate bind mount for the DB directory (Go parity: ./data/sqlite),
+      # kept apart from the rest of storage/.
+      - ./data/sqlite:/www/storage/database
+    restart: unless-stopped

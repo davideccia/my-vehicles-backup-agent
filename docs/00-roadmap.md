@@ -31,7 +31,10 @@ the Go code, then the Flutter client.
   ping/POST/GET/stats round-trip).
 - Dependencies: actix-web 4, sqlx 0.8 (sqlite), serde/serde_json, tokio,
   chrono, subtle, tracing/tracing-subscriber, async-trait, thiserror.
-- No CI, no README yet (Phase 3).
+- **Phase 3 complete:** multi-stage Docker packaging (static musl binary,
+  alpine runtime, non-root, Go-parity healthcheck), `compose.yml`,
+  `.env.example`, `docs/02-deployment.md`, README, hardened GitHub Actions
+  CI (SHA-pinned actions, `contents: read`), `.dockerignore`.
 
 ## Target contract (summary — full detail in the wire contract doc)
 
@@ -255,16 +258,40 @@ stats). Phase 3 is unblocked.
 ### Phase 3 — Packaging (2 agents in parallel, after Gate 2)
 
 **Agent E — Deployment (files: `Dockerfile`, `compose.yml`, `.env.example`, `docs/02-deployment.md`)**
-- [ ] Multi-stage Dockerfile (build → slim runtime), `HEALTHCHECK` hitting
+- [x] Multi-stage Dockerfile (build → slim runtime), `HEALTHCHECK` hitting
       `/healthcheck`, port 3000, volume for `storage/database/`, env parity with
       the Go `.env.example` (`API_KEY`, `APP_HOST`, `APP_PORT`, `DB_DATABASE`).
-- [ ] `compose.yml` mirroring the reference (separate bind mount for the DB file).
+      `rust:1.99-alpine` builder → static musl binary → `alpine:3.24` runtime
+      (10.4 MB); non-root `appuser` via root entrypoint that chowns the bind
+      mount then `su-exec`s (Go parity); migrations embedded, no migrate step.
+- [x] `compose.yml` mirroring the reference (separate bind mount for the DB
+      directory: `./data/sqlite:/www/storage/database`). Plus `.env.example`
+      (only the 4 real vars) and `docs/02-deployment.md`.
 
 **Agent F — Docs + CI (files: `README.md`, `.github/workflows/ci.yml`, `.gitignore`)**
-- [ ] README: what it is, API table, configuration, run instructions (cargo +
+- [x] README: what it is, API table, configuration, run instructions (cargo +
       Docker), compatibility note (schema `"6"`, Flutter/Kotlin clients).
-- [ ] CI: fmt + clippy + test on push/PR.
-- [ ] Keep `Cargo.lock` committed; ignore `storage/`, `.env`.
+- [x] CI: fmt + clippy + test on push/PR. Hardened per
+      `github-actions-hardening`: `permissions: contents: read`, all actions
+      pinned by full commit SHA (checkout v4.2.2, dtolnay/rust-toolchain
+      stable, Swatinem/rust-cache v2.9.3), `persist-credentials: false`, no
+      `${{ }}` in `run:` steps.
+- [x] Keep `Cargo.lock` committed; ignore `storage/`, `.env`.
+
+**Gate 3 PASSED (2026-12-28, verified by integrator):** 223 tests / 0 failed /
+0 ignored; `clippy --all-targets --all-features --locked -- -D warnings` and
+`fmt --check` clean; Docker image builds and was smoke-tested live on a fresh
+bind mount: `/healthcheck` 200, `/ping?version=6` 200 (UTC ISO-ms `Z`),
+409 without version (`received:""`), 401 without key, POST→GET vehicles
+round-trip 201 `{"upserted_count":1,"deleted_count":0}` / 200 with nulls,
+409 on body `version:"5"`, stats counts update, container reports `healthy`,
+`database.sqlite` created on the host mount. Parity deviation (documented in
+Dockerfile + deployment doc): actix-web answers 405 to HEAD on GET-only
+routes, so the HEALTHCHECK uses a real GET (`wget -q -O /dev/null`) instead
+of Go's `wget --spider` (HEAD). Integrator additions: `.dockerignore`
+(keeps `target/` out of the build context) and README Docker example aligned
+to the `/www` workdir. No frozen-interface changes — `docs/01-contract.md`
+untouched.
 
 ### Phase 4 — End-to-end validation (serial, final gate)
 
@@ -286,8 +313,8 @@ stats). Phase 3 is unblocked.
 | 0 | Foundations, frozen interfaces | serial | **Done** (2026-12-28, Gate 0 passed) |
 | 1A–1D | Store / validation / middleware+ping / handlers | **4 agents parallel** | **Done** (2026-12-28, Gate 1 passed: 183 tests) |
 | 2 | Integration + contract tests | serial | **Done** (2026-12-28, Gate 2 passed: 223 tests) |
-| 3A–3B | Docker+deployment / README+CI | **2 agents parallel** | Ready |
-| 4 | E2E vs real client, release | serial | Blocked on 3 |
+| 3A–3B | Docker+deployment / README+CI | **2 agents parallel** | **Done** (2026-12-28, Gate 3 passed: 223 tests + Docker smoke) |
+| 4 | E2E vs real client, release | serial | Ready |
 
 ## Rules for every agent
 
