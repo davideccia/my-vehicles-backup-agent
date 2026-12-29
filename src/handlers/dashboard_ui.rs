@@ -112,26 +112,79 @@ fn html(body: String) -> HttpResponse {
         .body(body)
 }
 
-// Minimal placeholder styling; Phase 4 replaces it with the M-tornante
-// brand design. No external assets, no JS.
-const STYLE: &str = "\
-body{font-family:system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1c2430}\
-main{max-width:32rem;margin:2rem auto;padding:0 1rem}\
-h1{font-size:1.4rem}\
-table{border-collapse:collapse;width:100%;background:#fff}\
-th,td{border:1px solid #d5dae2;padding:.5rem .75rem;text-align:left}\
-th:last-child,td:last-child{text-align:right}\
-label{display:block}\
-input,button{font:inherit;padding:.5rem .75rem}\
-input{display:block;width:100%;box-sizing:border-box;margin:.25rem 0 .75rem}\
-.error{color:#b3261e}\
-form{margin:1rem 0}";
+// Brand: M-tornante family (brand/README.md, brand/guidelines.md). Palette
+// ink #1E2A30 / cream #F1EEE8 / amber #F2A93B, flat surfaces — no gradients,
+// shadows or glow. Amber is only ever a fill carrying ink (7.4:1); as text
+// on cream it would be 1.7:1, so it is never used that way.
+//
+// The two marks below are the kit's approved variants (symbol/backup-agent-
+// ink.svg and -reversed.svg), inlined verbatim except for the CSS class and
+// a unique title id: the page makes zero external requests. Space Grotesk
+// lives in the kit's outlined lockups; shipping the font here would add
+// ~100 KB to every response, so UI text uses the system stack and the brand
+// carries the wordmark.
+const LOGO_INK: &str = r##"<svg class="logo logo-ink" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="logo-ink-title"><title id="logo-ink-title">My Vehicles Backup Agent</title><g transform="translate(-6,-10)"><g transform="translate(105,105) scale(0.8) translate(-128,-128)"><path fill="#1E2A30" fill-rule="nonzero" d="M76,194 L76,62 A18,18 0 0 0 40,62 L40,194 A18,18 0 0 0 76,194 Z M44.04,73.36 L114.04,159.36 A18,18 0 0 0 141.96,136.64 L71.96,50.64 A18,18 0 0 0 44.04,73.36 Z M141.96,159.36 L211.96,73.36 A18,18 0 0 0 184.04,50.64 L114.04,136.64 A18,18 0 0 0 141.96,159.36 Z M180,62 L180,194 A18,18 0 0 0 216,194 L216,62 A18,18 0 0 0 180,62 Z M63,158 L53,158 L53,136 L63,136 Z M63,120 L53,120 L53,98 L63,98 Z M70.18,84.89 L77.94,78.58 L91.83,95.64 L84.07,101.95 Z M94.17,114.36 L101.93,108.05 L115.82,125.11 L108.06,131.42 Z M147.94,131.42 L140.18,125.11 L154.07,108.05 L161.83,114.36 Z M171.93,101.95 L164.17,95.64 L178.06,78.58 L185.82,84.89 Z M193,98 L203,98 L203,120 L193,120 Z M193,136 L203,136 L203,158 L193,158 Z"/></g><rect x="150" y="150" width="86" height="86" rx="18" fill="#F2A93B"/><g fill="none" stroke="#1E2A30" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="193" cy="172" rx="24" ry="8"/><path d="M169,172 L169,214 A24,8 0 0 0 217,214 L217,172"/><path d="M169,186 A24,8 0 0 0 217,186"/><path d="M169,200 A24,8 0 0 0 217,200"/></g></g></svg>"##;
+
+const LOGO_REVERSED: &str = r##"<svg class="logo logo-reversed" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="logo-reversed-title"><title id="logo-reversed-title">My Vehicles Backup Agent</title><g transform="translate(-6,-10)"><g transform="translate(105,105) scale(0.8) translate(-128,-128)"><path fill="#F1EEE8" fill-rule="nonzero" d="M76,194 L76,62 A18,18 0 0 0 40,62 L40,194 A18,18 0 0 0 76,194 Z M44.04,73.36 L114.04,159.36 A18,18 0 0 0 141.96,136.64 L71.96,50.64 A18,18 0 0 0 44.04,73.36 Z M141.96,159.36 L211.96,73.36 A18,18 0 0 0 184.04,50.64 L114.04,136.64 A18,18 0 0 0 141.96,159.36 Z M180,62 L180,194 A18,18 0 0 0 216,194 L216,62 A18,18 0 0 0 180,62 Z M63,158 L53,158 L53,136 L63,136 Z M63,120 L53,120 L53,98 L63,98 Z M70.18,84.89 L77.94,78.58 L91.83,95.64 L84.07,101.95 Z M94.17,114.36 L101.93,108.05 L115.82,125.11 L108.06,131.42 Z M147.94,131.42 L140.18,125.11 L154.07,108.05 L161.83,114.36 Z M171.93,101.95 L164.17,95.64 L178.06,78.58 L185.82,84.89 Z M193,98 L203,98 L203,120 L193,120 Z M193,136 L203,136 L203,158 L193,158 Z"/></g><rect x="150" y="150" width="86" height="86" rx="18" fill="#F2A93B"/><g fill="none" stroke="#1E2A30" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="193" cy="172" rx="24" ry="8"/><path d="M169,172 L169,214 A24,8 0 0 0 217,214 L217,172"/><path d="M169,186 A24,8 0 0 0 217,186"/><path d="M169,200 A24,8 0 0 0 217,200"/></g></g></svg>"##;
+
+/// kit/web/favicon.svg as a data URI: no /favicon.ico request, no asset to
+/// serve.
+const FAVICON: &str = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22 width=%22256%22 height=%22256%22%3E%3Ctitle%3EMy Vehicles Backup Agent%3C/title%3E%3Cg transform=%22translate(5.12 5.12) scale(0.96)%22%3E%3Crect x=%220%22 y=%220%22 width=%22256%22 height=%22256%22 fill=%22%231E2A30%22/%3E%3Cg transform=%22translate(-6,-10)%22%3E%3Cg transform=%22translate(105,105) scale(0.8) translate(-128,-128)%22%3E%3Cpath fill=%22%23F1EEE8%22 fill-rule=%22nonzero%22 d=%22M79,194 L79,62 A21,21 0 0 0 37,62 L37,194 A21,21 0 0 0 79,194 Z M41.71,75.26 L111.71,161.26 A21,21 0 0 0 144.29,134.74 L74.29,48.74 A21,21 0 0 0 41.71,75.26 Z M144.29,161.26 L214.29,75.26 A21,21 0 0 0 181.71,48.74 L111.71,134.74 A21,21 0 0 0 144.29,161.26 Z M177,62 L177,194 A21,21 0 0 0 219,194 L219,62 A21,21 0 0 0 177,62 Z%22/%3E%3C/g%3E%3Crect x=%22150%22 y=%22150%22 width=%2286%22 height=%2286%22 rx=%2218%22 fill=%22%23F2A93B%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E";
+
+/// Inline SVG alert icon (stroke follows the text colour, so it works in
+/// both themes). Decorative: the message next to it carries the meaning.
+const ALERT_ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>"#;
+
+// Text pairs measured at >= 4.5:1 and field borders at >= 3:1 in both
+// themes; the low-contrast --line is only a decorative separator.
+const STYLE: &str = r#"
+:root{color-scheme:light dark;--bg:#F1EEE8;--surface:#FFFFFF;--text:#1E2A30;--muted:#5C6B72;--line:#D9D3C7;--field-line:#8C867A;--accent:#F2A93B;--tint:rgba(242,169,59,.10);--btn-bg:#1E2A30;--btn-text:#F1EEE8;--btn-bg-hover:#2C3E46;--focus:#1E2A30}
+@media (prefers-color-scheme:dark){:root{--bg:#1E2A30;--surface:#26343B;--text:#F1EEE8;--muted:#A7B3B8;--line:#3C4C55;--field-line:#7C8A91;--tint:rgba(242,169,59,.14);--btn-bg:#F2A93B;--btn-text:#1E2A30;--btn-bg-hover:#F6BC63;--focus:#F2A93B}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:40rem;margin:0 auto;padding:clamp(1.5rem,5vw,3rem) clamp(1rem,4vw,1.5rem) 3rem}
+header{margin-bottom:1.75rem}
+.logo{width:44px;height:44px;display:block}
+.logo-reversed{display:none}
+@media (prefers-color-scheme:dark){.logo-ink{display:none}.logo-reversed{display:block}}
+h1{margin:0 0 .375rem;font-size:clamp(1.375rem,4vw,1.625rem);line-height:1.25;letter-spacing:-.01em;font-weight:600}
+.lede{margin:0 0 1.5rem;color:var(--muted);font-size:.9375rem}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card{padding:clamp(1.25rem,4vw,1.75rem)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:.75rem clamp(.75rem,3vw,1.125rem);text-align:left;border-top:1px solid var(--line)}
+thead th{border-top:0;font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+thead th:last-child{text-align:right}
+tbody th{font-weight:500;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9375rem;overflow-wrap:anywhere}
+tbody tr:hover{background:var(--tint)}
+td{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+label{display:block;margin-bottom:.375rem;font-size:.9375rem;font-weight:600}
+input[type=password]{width:100%;min-height:44px;padding:.625rem .75rem;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--field-line);border-radius:8px}
+.error{display:flex;gap:.5rem;margin:.75rem 0 0;padding:.75rem;border-left:3px solid var(--accent);border-radius:0 8px 8px 0;background:var(--tint);font-size:.9375rem}
+.error svg{width:20px;height:20px;flex:none;margin-top:.125rem}
+.actions{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1.5rem}
+.actions form{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.625rem 1.125rem;border:1px solid transparent;border-radius:8px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
+.btn-primary{background:var(--btn-bg);color:var(--btn-text)}
+.btn-primary:hover{background:var(--btn-bg-hover)}
+.btn-secondary{background:transparent;color:var(--text);border-color:var(--field-line)}
+.btn-secondary:hover{border-color:var(--text)}
+.btn-block{width:100%;margin-top:1.25rem}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+"#;
 
 fn page(title: &str, body: &str) -> String {
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+         <meta name=\"color-scheme\" content=\"light dark\">\n\
+         <meta name=\"theme-color\" content=\"#F1EEE8\" media=\"(prefers-color-scheme: light)\">\n\
+         <meta name=\"theme-color\" content=\"#1E2A30\" media=\"(prefers-color-scheme: dark)\">\n\
+         <link rel=\"icon\" href=\"{FAVICON}\">\n\
          <title>{title}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n<main>\n\
+         <header>{LOGO_INK}{LOGO_REVERSED}</header>\n\
          {body}\n</main>\n</body>\n</html>\n"
     )
 }
@@ -139,20 +192,30 @@ fn page(title: &str, body: &str) -> String {
 /// `error` must be a static literal: nothing request-derived may ever be
 /// interpolated into the HTML (the submitted password is never echoed).
 fn login_page(error: Option<&str>) -> String {
-    let error_html = error
-        .map(|message| format!("<p class=\"error\" role=\"alert\">{message}</p>\n"))
-        .unwrap_or_default();
+    // The error sits directly under the field and is wired to it with
+    // aria-describedby, so it is announced and findable, not just coloured.
+    let (error_html, error_attrs) = match error {
+        Some(message) => (
+            format!(
+                "<p class=\"error\" id=\"password-error\" role=\"alert\">{ALERT_ICON}\
+                 <span>{message}</span></p>\n"
+            ),
+            " aria-describedby=\"password-error\" aria-invalid=\"true\"",
+        ),
+        None => (String::new(), ""),
+    };
     let body = format!(
-        "<h1>My Vehicles backup</h1>\n\
-         {error_html}\
-         <form method=\"post\" action=\"/dashboard/login\">\n\
+        "<h1>Sign in</h1>\n\
+         <p class=\"lede\">Enter the dashboard password to see the backup row counts.</p>\n\
+         <form class=\"panel card\" method=\"post\" action=\"/dashboard/login\">\n\
          <label for=\"password\">Password</label>\n\
-         <input id=\"password\" type=\"password\" name=\"password\" \
-         autocomplete=\"current-password\" autofocus required>\n\
-         <button type=\"submit\">Sign in</button>\n\
+         <input id=\"password\" name=\"password\" type=\"password\" \
+         autocomplete=\"current-password\" autofocus required{error_attrs}>\n\
+         {error_html}\
+         <button class=\"btn btn-primary btn-block\" type=\"submit\">Sign in</button>\n\
          </form>"
     );
-    page("Dashboard login", &body)
+    page("Sign in · My Vehicles Backup Agent", &body)
 }
 
 fn counts_page(
@@ -164,22 +227,28 @@ fn counts_page(
 ) -> String {
     let body = format!(
         "<h1>Row counts</h1>\n\
+         <p class=\"lede\">Rows currently stored in the backup database.</p>\n\
+         <div class=\"panel\">\n\
          <table>\n\
-         <thead><tr><th>Table</th><th>Rows</th></tr></thead>\n\
+         <caption class=\"sr-only\">Number of rows stored per table</caption>\n\
+         <thead><tr><th scope=\"col\">Table</th><th scope=\"col\">Rows</th></tr></thead>\n\
          <tbody>\n\
-         <tr><td>vehicles</td><td>{vehicles}</td></tr>\n\
-         <tr><td>vehicle_refuels</td><td>{refuels}</td></tr>\n\
-         <tr><td>vehicle_service_types</td><td>{service_types}</td></tr>\n\
-         <tr><td>vehicle_services</td><td>{services}</td></tr>\n\
-         <tr><td>vehicle_service_reminders</td><td>{service_reminders}</td></tr>\n\
+         <tr><th scope=\"row\">vehicles</th><td>{vehicles}</td></tr>\n\
+         <tr><th scope=\"row\">vehicle_refuels</th><td>{refuels}</td></tr>\n\
+         <tr><th scope=\"row\">vehicle_service_types</th><td>{service_types}</td></tr>\n\
+         <tr><th scope=\"row\">vehicle_services</th><td>{services}</td></tr>\n\
+         <tr><th scope=\"row\">vehicle_service_reminders</th><td>{service_reminders}</td></tr>\n\
          </tbody>\n\
          </table>\n\
-         <p><a href=\"/dashboard\">Refresh</a></p>\n\
+         </div>\n\
+         <div class=\"actions\">\n\
+         <a class=\"btn btn-primary\" href=\"/dashboard\">Refresh</a>\n\
          <form method=\"post\" action=\"/dashboard/logout\">\n\
-         <button type=\"submit\">Log out</button>\n\
-         </form>"
+         <button class=\"btn btn-secondary\" type=\"submit\">Log out</button>\n\
+         </form>\n\
+         </div>"
     );
-    page("Dashboard", &body)
+    page("Row counts · My Vehicles Backup Agent", &body)
 }
 
 #[cfg(test)]
@@ -508,5 +577,130 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::OK);
         let body = body_string(resp).await;
         assert!(body.contains("type=\"password\""));
+    }
+
+    // ---- Phase 4: design invariants ----
+
+    async fn counts_html() -> String {
+        let mut store = MockStore::new();
+        store.counts = Counts {
+            vehicles: 2,
+            refuels: 17,
+            services: 4,
+            service_types: 6,
+            service_reminders: 3,
+        };
+        let token = mint(PASSWORD, 0);
+        let resp = call(config(PASSWORD), store, cookie_request(&token)).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        body_string(resp).await
+    }
+
+    async fn login_html() -> String {
+        let resp = call(
+            config(PASSWORD),
+            MockStore::new(),
+            TestRequest::get().uri("/dashboard"),
+        )
+        .await;
+        body_string(resp).await
+    }
+
+    #[actix_web::test]
+    async fn pages_make_no_external_requests() {
+        for body in [login_html().await, counts_html().await] {
+            assert!(!body.contains("<script"));
+            assert!(!body.contains("@import"));
+            assert!(!body.contains("src="));
+            assert!(!body.contains("https://"));
+            assert!(!body.contains("url(http"));
+            // The only http:// strings are SVG namespaces (inline and in the
+            // percent-encoded favicon), never fetches.
+            assert_eq!(
+                body.matches("http://").count(),
+                body.matches("xmlns=\"http://").count() + body.matches("xmlns=%22http://").count()
+            );
+            assert!(body.contains("href=\"data:image/svg+xml,"));
+        }
+    }
+
+    #[actix_web::test]
+    async fn pages_are_responsive_and_theme_aware() {
+        for body in [login_html().await, counts_html().await] {
+            assert!(body.contains("name=\"viewport\""));
+            assert!(body.contains("width=device-width, initial-scale=1"));
+            assert!(body.contains("prefers-color-scheme:dark"));
+            assert!(body.contains("prefers-reduced-motion:reduce"));
+            assert!(body.contains("name=\"color-scheme\" content=\"light dark\""));
+        }
+    }
+
+    #[actix_web::test]
+    async fn pages_carry_the_brand_mark_and_palette() {
+        for body in [login_html().await, counts_html().await] {
+            // Both approved kit variants, switched by prefers-color-scheme.
+            assert!(body.contains("class=\"logo logo-ink\""));
+            assert!(body.contains("class=\"logo logo-reversed\""));
+            assert!(body.contains("viewBox=\"0 0 256 256\""));
+            for colour in ["#1E2A30", "#F1EEE8", "#F2A93B"] {
+                assert!(body.contains(colour), "missing brand colour {colour}");
+            }
+            // Flat brand language: no gradients or shadows anywhere.
+            assert!(!body.contains("gradient"));
+            assert!(!body.contains("box-shadow"));
+            assert!(!body.contains("text-shadow"));
+        }
+    }
+
+    #[actix_web::test]
+    async fn login_field_is_labelled_and_password_manager_friendly() {
+        let body = login_html().await;
+        assert!(body.contains("<label for=\"password\">Password</label>"));
+        assert!(body.contains("id=\"password\""));
+        assert!(body.contains("type=\"password\""));
+        assert!(body.contains("autocomplete=\"current-password\""));
+        assert!(body.contains("autofocus"));
+        // No error yet: no stale aria-invalid/describedby on a fresh form.
+        assert!(!body.contains("aria-invalid"));
+        assert!(!body.contains("password-error"));
+    }
+
+    #[actix_web::test]
+    async fn wrong_password_error_is_inline_and_linked_to_the_field() {
+        let resp = call(config(PASSWORD), MockStore::new(), login_request("wrong")).await;
+        let body = body_string(resp).await;
+        assert!(body.contains("id=\"password-error\" role=\"alert\""));
+        assert!(body.contains("aria-describedby=\"password-error\""));
+        assert!(body.contains("aria-invalid=\"true\""));
+        assert!(body.contains("Wrong password."));
+        // The error is under the input, not above the form.
+        let input = body.find("id=\"password\"").unwrap();
+        let error = body.find("id=\"password-error\"").unwrap();
+        assert!(input < error);
+    }
+
+    #[actix_web::test]
+    async fn submitted_password_is_never_echoed() {
+        let resp = call(
+            config(PASSWORD),
+            MockStore::new(),
+            login_request("%3Cscript%3Ealert(1)%3C%2Fscript%3E"),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+        let body = body_string(resp).await;
+        assert!(!body.contains("alert(1)"));
+        assert!(!body.contains("<script"));
+    }
+
+    #[actix_web::test]
+    async fn counts_table_has_column_and_row_headers() {
+        let body = counts_html().await;
+        assert!(body.contains("<caption class=\"sr-only\">"));
+        assert!(body.contains("<th scope=\"col\">Table</th>"));
+        assert!(body.contains("<th scope=\"col\">Rows</th>"));
+        assert!(body.contains("<th scope=\"row\">vehicles</th>"));
+        assert!(body.contains("<th scope=\"row\">vehicle_service_reminders</th>"));
+        assert!(body.contains("href=\"/dashboard\">Refresh</a>"));
     }
 }

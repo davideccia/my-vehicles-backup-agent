@@ -33,6 +33,8 @@ Backup JSON produced by the app restores unchanged.
   direct `IP:PORT` access behind a reverse proxy.
 - **One static binary** — musl build, ~10 MB Alpine runtime image, non-root,
   Docker healthcheck included.
+- **Browser dashboard** — optional password-protected `/dashboard` with the
+  per-table row counts; disabled (404) unless `DASHBOARD_PASSWORD` is set.
 
 ## Quick start
 
@@ -104,6 +106,41 @@ Key semantics:
 
 Exact response/error bodies and parity corner cases are encoded in the
 contract suite: [tests/contract.rs](tests/contract.rs).
+
+## Dashboard
+
+A password-protected page at **`/dashboard`** shows how many rows each table
+holds — the same five counters as `GET /dashboard/stats`, for humans instead
+of machines.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-counts-dark.png">
+    <img src="docs/images/dashboard-counts-light.png" alt="Dashboard row counts: vehicles 3, vehicle_refuels 12, vehicle_service_types 5, vehicle_services 8, vehicle_service_reminders 2" width="640">
+  </picture>
+</p>
+
+Set `DASHBOARD_PASSWORD`, open `http://localhost:3000/dashboard` and sign in.
+The session is a signed cookie (HMAC-SHA256 keyed with the password,
+`HttpOnly`, `SameSite=Lax`, scoped to `/dashboard`, 7 days); **Log out**
+clears it. A wrong password keeps you on the form with an inline error.
+
+| Sign in | Wrong password |
+| ------- | -------------- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-login-dark.png"><img src="docs/images/dashboard-login-light.png" alt="Dashboard login form with a password field and a Sign in button" width="320"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-login-error-dark.png"><img src="docs/images/dashboard-login-error-light.png" alt="Dashboard login form showing the inline error Wrong password." width="320"></picture> |
+
+> [!IMPORTANT]
+> **Fail-closed:** with `DASHBOARD_PASSWORD` empty or unset the dashboard is
+> disabled — `/dashboard`, `/dashboard/login` and `/dashboard/logout` all
+> answer `404`, indistinguishable from routes that do not exist. The password
+> is deliberately separate from `API_KEY`: reading counts must not require
+> the key that can rewrite or delete backups via `POST /backup/*`.
+
+The page is server-rendered HTML with inline CSS and the brand mark: no
+JavaScript, no external assets, light/dark via `prefers-color-scheme`,
+readable on a phone. It sits behind the same optional `ALLOWED_HOST` gate as
+the rest of the service, and the backup API is untouched — `/dashboard/stats`
+keeps its API-key and version gates.
 
 ## Configuration
 

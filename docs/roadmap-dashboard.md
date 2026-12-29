@@ -1,7 +1,7 @@
 # Roadmap — Dashboard web protetta da password
 
-Stato: **Fasi 1–3 implementate e verificate** (2026-12-29). Restano Fase 4
-(design della pagina), Fase 5 (test completi) e Fase 6 (docs + verifica finale).
+Stato: **Fasi 1–4 implementate e verificate** (2026-12-29). Restano Fase 5
+(test completi) e Fase 6 (docs + verifica finale).
 Decisioni prese con l'utente il 2026-12-29.
 
 Obiettivo: una pagina raggiungibile dal browser, protetta da password, che mostra
@@ -104,6 +104,14 @@ in cui la Fase 4 interviene, senza toccare la logica degli handler.
 
 **Done quando:** le due pagine renderizzano correttamente su mobile e desktop,
 senza dipendenze esterne, coerenti col brand.
+
+**Fatto.** Verificato con Chrome via Playwright a 320, 390 e 1440 px, in chiaro
+e scuro: nessun overflow orizzontale, albero a11y corretto (caption, column/row
+header, label del campo password, errore inline con `aria-describedby`),
+bottoni ≥ 44 px, `prefers-reduced-motion` rispettato, zero richieste esterne
+(logo e favicon sono inline/data-URI). Contrasti misurati: testo ≥ 4.5:1,
+bordi input ≥ 3:1 in entrambi i temi; ambra mai come testo su chiaro.
+Screenshot in `docs/images/`, pubblicati nella sezione Dashboard del README.
 
 ### Fase 5 — Test completi
 
