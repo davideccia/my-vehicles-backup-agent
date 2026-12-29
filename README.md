@@ -95,8 +95,8 @@ Key semantics:
 > The schema version is fixed at **`"6"`** — hardcoded in the binary, never
 > read from the environment. Clients must send `version=6` or receive `409`.
 
-Exact response/error bodies and parity corner cases:
-[docs/01-contract.md](docs/01-contract.md).
+Exact response/error bodies and parity corner cases are encoded in the
+contract suite: [tests/contract.rs](tests/contract.rs).
 
 ## Configuration
 
@@ -107,7 +107,7 @@ Environment variables only — no config file:
 | `API_KEY` | *(empty)* | Shared secret for protected routes. Empty/unset → every protected route returns 401. |
 | `ALLOWED_HOST` | *(empty)* | Public URL (e.g. `https://backup.my-vehicles.com`). When set, only requests whose `Host` header matches it are accepted; direct `http://IP:PORT` access returns 403. Empty/unset disables the check; an invalid value aborts startup. |
 | `APP_HOST` | `0.0.0.0` | Bind address. Keep `0.0.0.0` in Docker; `127.0.0.1` would only be reachable from inside the container. |
-| `APP_PORT` | `3000` | Bind port. The Docker healthcheck is baked at 3000 — remap the *host* port instead (e.g. `-p 8080:3000`), or override the healthcheck (see [deployment docs](docs/02-deployment.md#healthcheck)). |
+| `APP_PORT` | `3000` | Bind port. The Docker healthcheck is baked at 3000 — remap the *host* port instead (e.g. `-p 8080:3000`), or override the healthcheck in the Dockerfile. |
 | `DB_DATABASE` | `storage/database/database.sqlite` | SQLite file path, relative to the workdir (`/www` in Docker, repo root under cargo). Created automatically. |
 
 `RUST_LOG` is honored for log filtering (default `info`); it is optional and
@@ -126,8 +126,8 @@ not part of the contract.
 - The container runs as a non-root user; root is used only to fix bind-mount
   ownership in the entrypoint. No secrets are baked into the image.
 - The data is a single SQLite file — stop the container and copy it, or use
-  `sqlite3 ... ".backup"` for online backups. See
-  [deployment docs](docs/02-deployment.md#volumes--persistence).
+  `sqlite3 ... ".backup"` for online backups. The bind mounts are defined
+  in [compose.yml](compose.yml).
 
 ## Development
 
@@ -143,9 +143,3 @@ Release flow (GitHub Actions): a push to `main` whose head commit message is
 and the full test suite, then builds the Docker image and pushes
 `ghcr.io/<repo>:X` and `:latest` (keeping the 3 most recent versions).
 `Cargo.lock` is committed and must stay committed.
-
-## Documentation
-
-- [docs/00-roadmap.md](docs/00-roadmap.md) — rewrite roadmap and status
-- [docs/01-contract.md](docs/01-contract.md) — frozen interfaces and exact response/error bodies
-- [docs/02-deployment.md](docs/02-deployment.md) — Docker and deployment details
