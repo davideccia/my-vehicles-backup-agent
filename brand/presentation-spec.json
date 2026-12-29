@@ -1,0 +1,37 @@
+{
+  "brand": "My Vehicles Backup Agent",
+  "tagline": "Il viaggio di ritorno dei tuoi dati",
+  "brief": "Agent di backup single-binary (Rust/actix-web) che specchia i dati dell'app My Vehicles in un file SQLite. Sub-prodotto nella famiglia M-tornante: stessa palette ink/cream/amber, stesso linguaggio strada con tratteggi-foro.",
+  "adjectives": ["affidabile", "silenzioso", "preciso", "caldo"],
+  "criteria": "Successo: riconoscibile come fratello dell'app, leggibile a 16 px, funziona in un colore e reversed, niente cliché cloud/frecce/scudi.",
+  "industry": "software",
+  "mockups": ["readme", "terminal", "app-icon", "favicon-tab", "website", "sticker"],
+  "nav": ["README", "API", "Deploy"],
+  "brand_color": "#F2A93B",
+  "greyscale": false,
+  "designer": "My Vehicles brand family",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "M + badge database",
+      "symbol": "kit/symbol/backup-agent-ink.svg",
+      "lockup": "kit/lockups/lockup-horizontal-ink.svg",
+      "symbol_on_tile": "kit/icon/app-icon-rounded.svg",
+      "lockup_on_dark": "kit/lockups/lockup-horizontal-reversed.svg",
+      "tile_color": "#1E2A30",
+      "idea": "La M-tornante dell'app con un badge database (tile ambra + cilindro ink) in basso a destra: il backup dei dati di My Vehicles.",
+      "rationale": [
+        "Massimo legame di famiglia: è proprio la M dell'app, intatta",
+        "Il badge dice database/backup senza ridisegnare il segno padre",
+        "Small cut = M + tile ambra pieno: distinto dall'app anche a 16 px",
+        "Glifo ink su ambra (~7:1) leggibile in ogni versione"
+      ]
+    }
+  ],
+  "recommendation": "M + badge database (direzione D approvata): icona ovunque via small cut, lockup con nome esteso per README e header.",
+  "next_steps": [
+    "Integrare favicon/web kit e lockup nel README",
+    "Usare lo small cut per favicon e schermata backup nell'app",
+    "Ricerca trademark prima del lancio pubblico"
+  ]
+}
