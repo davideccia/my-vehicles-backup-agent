@@ -1,7 +1,7 @@
 //! Schema-version gate (Agent C, Phase 1C). FROZEN signature in Phase 0.
 //!
 //! Use with `actix_web::middleware::from_fn(schema_version)`. Expected
-//! value is `config::SCHEMA_VERSION` ("6", hardcoded — never from env).
+//! value is `config::SCHEMA_VERSION` ("7", hardcoded — never from env).
 //!
 //! - GET: read `?version=` query param.
 //! - POST: peek the body's `version` field ONLY (not the query). Buffer the
@@ -150,7 +150,7 @@ mod tests {
         let body = test::read_body(res).await;
         let expected = serde_json::json!({
             "error": "version_mismatch",
-            "expected": "6",
+            "expected": "7",
             "received": received,
         });
         assert_eq!(body, web::Bytes::from(expected.to_string()));
@@ -169,7 +169,7 @@ mod tests {
 
     #[actix_web::test]
     async fn get_key_ok_version_ok_passes() {
-        let res = call_gated(KEY, get("/?version=6", Some(KEY))).await;
+        let res = call_gated(KEY, get("/?version=7", Some(KEY))).await;
         assert_eq!(res.status(), StatusCode::OK);
     }
 
@@ -187,13 +187,13 @@ mod tests {
 
     #[actix_web::test]
     async fn get_key_bad_version_ok_is_401() {
-        let res = call_gated(KEY, get("/?version=6", Some("wrong"))).await;
+        let res = call_gated(KEY, get("/?version=7", Some("wrong"))).await;
         assert_unauthorized(res).await;
     }
 
     #[actix_web::test]
     async fn get_key_missing_version_ok_is_401() {
-        let res = call_gated(KEY, get("/?version=6", None)).await;
+        let res = call_gated(KEY, get("/?version=7", None)).await;
         assert_unauthorized(res).await;
     }
 
@@ -207,7 +207,7 @@ mod tests {
 
     #[actix_web::test]
     async fn post_key_ok_version_ok_passes_and_body_survives_peek() {
-        let body = r#"{"version":"6","data":[{"id":"a"}]}"#;
+        let body = r#"{"version":"7","data":[{"id":"a"}]}"#;
         let res = call_gated(KEY, post(body, Some(KEY))).await;
         assert_eq!(res.status(), StatusCode::OK);
         // The dummy handler echoes the body: assert the FULL original bytes
@@ -230,20 +230,20 @@ mod tests {
 
     #[actix_web::test]
     async fn post_key_bad_version_ok_is_401() {
-        let res = call_gated(KEY, post(r#"{"version":"6","data":[]}"#, Some("wrong"))).await;
+        let res = call_gated(KEY, post(r#"{"version":"7","data":[]}"#, Some("wrong"))).await;
         assert_unauthorized(res).await;
     }
 
     #[actix_web::test]
     async fn post_key_missing_version_ok_is_401() {
-        let res = call_gated(KEY, post(r#"{"version":"6","data":[]}"#, None)).await;
+        let res = call_gated(KEY, post(r#"{"version":"7","data":[]}"#, None)).await;
         assert_unauthorized(res).await;
     }
 
     #[actix_web::test]
     async fn post_ignores_query_version_when_body_version_missing() {
         let req = test::TestRequest::post()
-            .uri("/?version=6")
+            .uri("/?version=7")
             .insert_header(("x-api-key", KEY))
             .insert_header(("content-type", "application/json"))
             .set_payload(r#"{"data":[]}"#.to_owned());
@@ -257,7 +257,7 @@ mod tests {
             .uri("/?version=5")
             .insert_header(("x-api-key", KEY))
             .insert_header(("content-type", "application/json"))
-            .set_payload(r#"{"version":"6","data":[]}"#.to_owned());
+            .set_payload(r#"{"version":"7","data":[]}"#.to_owned());
         let res = call_gated(KEY, req).await;
         assert_eq!(res.status(), StatusCode::OK);
     }
@@ -266,13 +266,13 @@ mod tests {
 
     #[actix_web::test]
     async fn unset_server_key_rejects_get_even_with_matching_client_key() {
-        let res = call_gated("", get("/?version=6", Some(""))).await;
+        let res = call_gated("", get("/?version=7", Some(""))).await;
         assert_unauthorized(res).await;
     }
 
     #[actix_web::test]
     async fn unset_server_key_rejects_post_even_with_matching_client_key() {
-        let res = call_gated("", post(r#"{"version":"6","data":[]}"#, Some(""))).await;
+        let res = call_gated("", post(r#"{"version":"7","data":[]}"#, Some(""))).await;
         assert_unauthorized(res).await;
     }
 
@@ -305,7 +305,7 @@ mod tests {
         .await;
         let res = test::call_service(
             &app,
-            post(r#"{"version":"6","data":[]}"#, Some(KEY)).to_request(),
+            post(r#"{"version":"7","data":[]}"#, Some(KEY)).to_request(),
         )
         .await;
         assert_eq!(res.status(), StatusCode::BAD_REQUEST);
@@ -328,7 +328,7 @@ mod tests {
         .await;
         let res = test::call_service(
             &app,
-            test::TestRequest::get().uri("/?version=6").to_request(),
+            test::TestRequest::get().uri("/?version=7").to_request(),
         )
         .await;
         assert_eq!(res.status(), StatusCode::OK);
@@ -350,7 +350,7 @@ mod tests {
 
     #[actix_web::test]
     async fn peek_version_reads_string_field() {
-        assert_eq!(peek_version(br#"{"version":"6"}"#), "6");
+        assert_eq!(peek_version(br#"{"version":"7"}"#), "7");
     }
 
     #[actix_web::test]
@@ -367,6 +367,6 @@ mod tests {
     async fn peek_version_empty_on_non_string_version() {
         assert_eq!(peek_version(br#"{"version":6}"#), "");
         assert_eq!(peek_version(br#"{"version":null}"#), "");
-        assert_eq!(peek_version(br#"{"version":{"a":"6"}}"#), "");
+        assert_eq!(peek_version(br#"{"version":{"a":"7"}}"#), "");
     }
 }

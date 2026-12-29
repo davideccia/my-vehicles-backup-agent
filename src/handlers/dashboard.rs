@@ -53,7 +53,7 @@ mod tests {
         )
         .await;
         let req = TestRequest::get()
-            .uri("/dashboard/stats?version=6")
+            .uri("/dashboard/stats?version=7")
             .to_request();
         let resp = call_service(&app, req).await;
         let status = resp.status();

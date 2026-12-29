@@ -14,7 +14,7 @@ pub async fn healthcheck() -> HttpResponse {
     HttpResponse::Ok().json(json!({ "status": "ok" }))
 }
 
-/// 200 `{"status":"ok","schema_version":"6","timestamp":"<UTC ISO ms>"}`.
+/// 200 `{"status":"ok","schema_version":"7","timestamp":"<UTC ISO ms>"}`.
 /// Timestamp format: `2026-12-27T10:00:00.000Z` (chrono, UTC, millisecond
 /// precision, literal `Z`). Version gate runs in middleware.
 ///
@@ -63,7 +63,7 @@ mod tests {
         .await;
         let res = test::call_service(
             &app,
-            test::TestRequest::get().uri("/ping?version=6").to_request(),
+            test::TestRequest::get().uri("/ping?version=7").to_request(),
         )
         .await;
         assert_eq!(res.status(), StatusCode::OK);
@@ -71,7 +71,7 @@ mod tests {
         let body = test::read_body(res).await;
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["status"], "ok");
-        assert_eq!(value["schema_version"], "6");
+        assert_eq!(value["schema_version"], "7");
 
         let timestamp = value["timestamp"].as_str().unwrap();
         // Equivalent to ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
@@ -136,7 +136,7 @@ mod tests {
         let res = test::call_service(
             &app,
             test::TestRequest::get()
-                .uri("/ping?version=6")
+                .uri("/ping?version=7")
                 .insert_header(("x-api-key", "wrong"))
                 .to_request(),
         )

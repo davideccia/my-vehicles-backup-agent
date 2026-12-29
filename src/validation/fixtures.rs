@@ -63,13 +63,17 @@ pub fn service() -> Value {
     })
 }
 
-/// Valid `vehicle_service_reminders` row (no optional fields exist).
+/// Valid `vehicle_service_reminders` row, every field present (both a km and
+/// a time cadence, plus `created_at`).
 pub fn reminder() -> Value {
     json!({
         "id": "rm-1",
         "vehicle_id": "v-1",
         "vehicle_service_type_id": "st-1",
-        "every": 10000
+        "every": 10000,
+        "interval_value": 1,
+        "interval_unit": "YEARS",
+        "created_at": 20816
     })
 }
 
@@ -86,9 +90,9 @@ pub fn rows(values: &[Value]) -> Vec<Row> {
     values.iter().map(row).collect()
 }
 
-/// A well-formed envelope `{"version":"6","data":<data>}` as a JSON value.
+/// A well-formed envelope `{"version":"7","data":<data>}` as a JSON value.
 pub fn envelope(data: Value) -> Value {
-    json!({ "version": "6", "data": data })
+    json!({ "version": "7", "data": data })
 }
 
 /// Serialize a JSON value to request-body bytes.

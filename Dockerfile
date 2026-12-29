@@ -19,6 +19,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cargo fetch --locked \
     && rm -rf src
 
+COPY build.rs ./
 COPY src/ src/
 
 # Cache mounts keep the registry and incremental build artifacts across

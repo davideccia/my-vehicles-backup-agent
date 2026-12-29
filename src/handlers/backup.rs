@@ -26,7 +26,7 @@ use crate::validation::specs::{
     VEHICLE_SERVICE_TYPE_SPEC, VEHICLE_SPEC, duplicate_id, validate_rows,
 };
 
-/// `?version=6` on GET requests (already gated by middleware).
+/// `?version=7` on GET requests (already gated by middleware).
 #[derive(Debug, Deserialize)]
 pub struct VersionQuery {
     pub version: String,
@@ -371,8 +371,8 @@ mod tests {
     use super::mock::{MockStore, Synced};
     use super::*;
     use crate::models::{
-        FuelType, FuelUnit, Vehicle, VehicleRefuel, VehicleService, VehicleServiceReminder,
-        VehicleServiceType,
+        FuelType, FuelUnit, IntervalUnit, Vehicle, VehicleRefuel, VehicleService,
+        VehicleServiceReminder, VehicleServiceType,
     };
 
     fn app_data(store: MockStore) -> web::Data<Arc<dyn Store>> {
@@ -408,7 +408,7 @@ mod tests {
     }
 
     fn envelope(rows: Vec<Value>) -> Vec<u8> {
-        serde_json::to_vec(&json!({ "version": "6", "data": rows })).unwrap()
+        serde_json::to_vec(&json!({ "version": "7", "data": rows })).unwrap()
     }
 
     fn vehicle_row(id: &str) -> Value {
@@ -454,7 +454,10 @@ mod tests {
             "id": id,
             "vehicle_id": "v1",
             "vehicle_service_type_id": "st1",
-            "every": 365
+            "every": 15000,
+            "interval_value": 1,
+            "interval_unit": "YEARS",
+            "created_at": 20816
         })
     }
 
@@ -513,7 +516,10 @@ mod tests {
             id: "rem1".to_owned(),
             vehicle_id: "v1".to_owned(),
             vehicle_service_type_id: "st1".to_owned(),
-            every: 365,
+            every: Some(15_000),
+            interval_value: Some(1),
+            interval_unit: Some(IntervalUnit::Years),
+            created_at: Some(20_816),
         }
     }
 
@@ -523,7 +529,7 @@ mod tests {
     async fn get_vehicles_returns_200_with_store_rows() {
         let mut store = MockStore::new();
         store.vehicles = vec![sample_vehicle("v1")];
-        let (status, body) = call_get(store, web::get().to(get_vehicles), "/table?version=6").await;
+        let (status, body) = call_get(store, web::get().to(get_vehicles), "/table?version=7").await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["data"], json!([sample_vehicle("v1")]));
     }
@@ -545,7 +551,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::new(),
             web::get().to(get_vehicles),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -557,7 +563,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::failing(),
             web::get().to(get_vehicles),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
@@ -571,7 +577,7 @@ mod tests {
         let (status, body) = call_get(
             store,
             web::get().to(get_vehicle_refuels),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -595,7 +601,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::new(),
             web::get().to(get_vehicle_refuels),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -607,7 +613,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::failing(),
             web::get().to(get_vehicle_refuels),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
@@ -621,7 +627,7 @@ mod tests {
         let (status, body) = call_get(
             store,
             web::get().to(get_vehicle_service_types),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -645,7 +651,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::new(),
             web::get().to(get_vehicle_service_types),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -657,7 +663,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::failing(),
             web::get().to(get_vehicle_service_types),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
@@ -671,7 +677,7 @@ mod tests {
         let (status, body) = call_get(
             store,
             web::get().to(get_vehicle_services),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -695,7 +701,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::new(),
             web::get().to(get_vehicle_services),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -707,7 +713,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::failing(),
             web::get().to(get_vehicle_services),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
@@ -721,7 +727,7 @@ mod tests {
         let (status, body) = call_get(
             store,
             web::get().to(get_vehicle_service_reminders),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -745,7 +751,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::new(),
             web::get().to(get_vehicle_service_reminders),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -757,7 +763,7 @@ mod tests {
         let (status, body) = call_get(
             MockStore::failing(),
             web::get().to(get_vehicle_service_reminders),
-            "/table?version=6",
+            "/table?version=7",
         )
         .await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
@@ -943,7 +949,9 @@ mod tests {
     #[actix_web::test]
     async fn post_vehicle_service_reminders_rejects_missing_required_field_with_400() {
         let mut row = reminder_row("a");
-        row.as_object_mut().unwrap().remove("every");
+        row.as_object_mut()
+            .unwrap()
+            .remove("vehicle_service_type_id");
         let (status, resp) = call_post(
             MockStore::new(),
             web::post().to(post_vehicle_service_reminders),
@@ -951,7 +959,30 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(resp, json!({ "error": "data[0]: \"every\" is required" }));
+        assert_eq!(
+            resp,
+            json!({ "error": "data[0]: \"vehicle_service_type_id\" is required" })
+        );
+    }
+
+    #[actix_web::test]
+    async fn post_vehicle_service_reminders_rejects_missing_cadence_with_400() {
+        let mut row = reminder_row("a");
+        let fields = row.as_object_mut().unwrap();
+        for key in ["every", "interval_value", "interval_unit"] {
+            fields.remove(key);
+        }
+        let (status, resp) = call_post(
+            MockStore::new(),
+            web::post().to(post_vehicle_service_reminders),
+            envelope(vec![row]),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            resp,
+            json!({ "error": "data[0]: \"every\" or \"interval_value\"/\"interval_unit\" is required" })
+        );
     }
 
     #[actix_web::test]
@@ -1159,7 +1190,7 @@ mod tests {
     #[actix_web::test]
     async fn post_vehicles_rejects_unknown_envelope_key_with_400() {
         let body = serde_json::to_vec(&json!({
-            "version": "6",
+            "version": "7",
             "data": [],
             "extra": 1
         }))

@@ -7,9 +7,13 @@
 //! - enum mismatch:       `data[{i}]: "{name}" must be one of [PETROL DIESEL]`
 //!   (space-separated inside brackets)
 //! - duplicate id:        `duplicate id "{id}" in payload`
+//! - cross-field (reminders only, schema v7):
+//!   `data[{i}]: "interval_value" and "interval_unit" must be both set or both null`
+//!   `data[{i}]: "every" or "interval_value"/"interval_unit" is required`
 //!
 //! Check order per row: unknown keys first, then required/enum in spec
-//! field order; duplicate-id check runs after all rows pass.
+//! field order, then the table's `row_check`; duplicate-id check runs after
+//! all rows pass.
 
 use crate::error::ApiError;
 use crate::validation::envelope::Row;
@@ -22,9 +26,15 @@ pub struct FieldSpec {
     pub enum_values: &'static [&'static str],
 }
 
+/// Cross-field rule over one raw row: `Some(detail)` on violation, where
+/// `detail` is the message without the `data[{i}]: ` prefix.
+pub type RowCheck = fn(&Row) -> Option<&'static str>;
+
 #[derive(Debug, Clone, Copy)]
 pub struct TableSpec {
     pub fields: &'static [FieldSpec],
+    /// Runs after every per-field check of the row has passed.
+    pub row_check: Option<RowCheck>,
 }
 
 pub static VEHICLE_SPEC: TableSpec = TableSpec {
@@ -80,6 +90,7 @@ pub static VEHICLE_SPEC: TableSpec = TableSpec {
             enum_values: &[],
         },
     ],
+    row_check: None,
 };
 
 pub static VEHICLE_REFUEL_SPEC: TableSpec = TableSpec {
@@ -130,6 +141,7 @@ pub static VEHICLE_REFUEL_SPEC: TableSpec = TableSpec {
             enum_values: &[],
         },
     ],
+    row_check: None,
 };
 
 pub static VEHICLE_SERVICE_TYPE_SPEC: TableSpec = TableSpec {
@@ -150,6 +162,7 @@ pub static VEHICLE_SERVICE_TYPE_SPEC: TableSpec = TableSpec {
             enum_values: &[],
         },
     ],
+    row_check: None,
 };
 
 pub static VEHICLE_SERVICE_SPEC: TableSpec = TableSpec {
@@ -195,6 +208,7 @@ pub static VEHICLE_SERVICE_SPEC: TableSpec = TableSpec {
             enum_values: &[],
         },
     ],
+    row_check: None,
 };
 
 pub static VEHICLE_SERVICE_REMINDER_SPEC: TableSpec = TableSpec {
@@ -216,18 +230,54 @@ pub static VEHICLE_SERVICE_REMINDER_SPEC: TableSpec = TableSpec {
         },
         FieldSpec {
             name: "every",
-            required: true,
+            required: false,
+            enum_values: &[],
+        },
+        FieldSpec {
+            name: "interval_value",
+            required: false,
+            enum_values: &[],
+        },
+        FieldSpec {
+            name: "interval_unit",
+            required: false,
+            enum_values: &["DAYS", "MONTHS", "YEARS"],
+        },
+        FieldSpec {
+            name: "created_at",
+            required: false,
             enum_values: &[],
         },
     ],
+    row_check: Some(reminder_cadence_check),
 };
+
+/// A reminder needs a km cadence (`every`) and/or a time cadence, and the
+/// time cadence is the `interval_value` + `interval_unit` pair: both set or
+/// both null. "Set" means present and non-null, as for required fields.
+///
+/// The pair rule runs first: a half-set pair is reported as such, not as a
+/// missing cadence. Value ranges (> 0, per-unit caps) are the app's job.
+fn reminder_cadence_check(row: &Row) -> Option<&'static str> {
+    let is_set = |name: &str| row.get(name).is_some_and(|value| !value.is_null());
+    let has_value = is_set("interval_value");
+    let has_unit = is_set("interval_unit");
+
+    if has_value != has_unit {
+        return Some("\"interval_value\" and \"interval_unit\" must be both set or both null");
+    }
+    if !is_set("every") && !has_value {
+        return Some("\"every\" or \"interval_value\"/\"interval_unit\" is required");
+    }
+    None
+}
 
 /// First violation wins (400 `BadRequest`); `Ok(())` if every row passes.
 /// Required = present AND non-null; JSON type checks happen later in
 /// `rows_into`. Enum check applies only to present, non-null values.
 ///
 /// Per row, every unknown key is rejected before any required/enum check,
-/// then fields are checked in spec order.
+/// then fields are checked in spec order, then `spec.row_check` runs.
 pub fn validate_rows(rows: &[Row], spec: &TableSpec) -> Result<(), ApiError> {
     for (i, row) in rows.iter().enumerate() {
         for key in row.keys() {
@@ -266,6 +316,10 @@ pub fn validate_rows(rows: &[Row], spec: &TableSpec) -> Result<(), ApiError> {
                     field.enum_values.join(" ")
                 )));
             }
+        }
+
+        if let Some(detail) = spec.row_check.and_then(|check| check(row)) {
+            return Err(ApiError::BadRequest(format!("data[{i}]: {detail}")));
         }
     }
     Ok(())
@@ -595,6 +649,111 @@ mod tests {
         let rows = f::rows(&[f::vehicle(), without(f::vehicle(), "id")]);
         let err = validate_rows(&rows, &VEHICLE_SPEC).unwrap_err();
         assert_eq!(f::bad_request_message(err), "data[1]: \"id\" is required");
+    }
+
+    // ---- validate_rows: reminder cadence (schema v7) ----
+
+    #[test]
+    fn validate_rows_accepts_reminder_with_km_cadence_only() {
+        let row = without(without(f::reminder(), "interval_value"), "interval_unit");
+        assert!(validate_rows(&f::rows(&[row]), &VEHICLE_SERVICE_REMINDER_SPEC).is_ok());
+    }
+
+    #[test]
+    fn validate_rows_accepts_reminder_with_time_cadence_only() {
+        let row = with(f::reminder(), "every", json!(null));
+        assert!(validate_rows(&f::rows(&[row]), &VEHICLE_SERVICE_REMINDER_SPEC).is_ok());
+    }
+
+    #[test]
+    fn validate_rows_accepts_reminder_with_both_cadences() {
+        assert!(validate_rows(&f::rows(&[f::reminder()]), &VEHICLE_SERVICE_REMINDER_SPEC).is_ok());
+    }
+
+    #[test]
+    fn validate_rows_accepts_reminder_without_created_at() {
+        let row = with(f::reminder(), "created_at", json!(null));
+        assert!(validate_rows(&f::rows(&[row]), &VEHICLE_SERVICE_REMINDER_SPEC).is_ok());
+    }
+
+    #[test]
+    fn validate_rows_rejects_unknown_interval_unit() {
+        let row = with(f::reminder(), "interval_unit", json!("WEEKS"));
+        let err = validate_rows(&f::rows(&[row]), &VEHICLE_SERVICE_REMINDER_SPEC).unwrap_err();
+        assert_eq!(
+            f::bad_request_message(err),
+            "data[0]: \"interval_unit\" must be one of [DAYS MONTHS YEARS]"
+        );
+    }
+
+    #[test]
+    fn validate_rows_rejects_interval_value_without_unit() {
+        let row = with(f::reminder(), "interval_unit", json!(null));
+        let err = validate_rows(&f::rows(&[row]), &VEHICLE_SERVICE_REMINDER_SPEC).unwrap_err();
+        assert_eq!(
+            f::bad_request_message(err),
+            "data[0]: \"interval_value\" and \"interval_unit\" must be both set or both null"
+        );
+    }
+
+    #[test]
+    fn validate_rows_rejects_interval_unit_without_value() {
+        let row = without(f::reminder(), "interval_value");
+        let err = validate_rows(&f::rows(&[row]), &VEHICLE_SERVICE_REMINDER_SPEC).unwrap_err();
+        assert_eq!(
+            f::bad_request_message(err),
+            "data[0]: \"interval_value\" and \"interval_unit\" must be both set or both null"
+        );
+    }
+
+    #[test]
+    fn validate_rows_reports_half_set_interval_before_missing_cadence() {
+        let row = without(without(f::reminder(), "every"), "interval_unit");
+        let err = validate_rows(&f::rows(&[row]), &VEHICLE_SERVICE_REMINDER_SPEC).unwrap_err();
+        assert_eq!(
+            f::bad_request_message(err),
+            "data[0]: \"interval_value\" and \"interval_unit\" must be both set or both null"
+        );
+    }
+
+    #[test]
+    fn validate_rows_rejects_reminder_without_any_cadence() {
+        let row = json!({
+            "id": "rm-1",
+            "vehicle_id": "v-1",
+            "vehicle_service_type_id": "st-1",
+            "every": null,
+            "interval_value": null,
+            "interval_unit": null
+        });
+        let err = validate_rows(&f::rows(&[row]), &VEHICLE_SERVICE_REMINDER_SPEC).unwrap_err();
+        assert_eq!(
+            f::bad_request_message(err),
+            "data[0]: \"every\" or \"interval_value\"/\"interval_unit\" is required"
+        );
+    }
+
+    #[test]
+    fn validate_rows_runs_row_check_after_field_checks() {
+        let row = json!({
+            "vehicle_id": "v-1",
+            "vehicle_service_type_id": "st-1"
+        });
+        let err = validate_rows(&f::rows(&[row]), &VEHICLE_SERVICE_REMINDER_SPEC).unwrap_err();
+        assert_eq!(f::bad_request_message(err), "data[0]: \"id\" is required");
+    }
+
+    #[test]
+    fn validate_rows_reports_row_check_with_offending_row_index() {
+        let rows = f::rows(&[
+            f::reminder(),
+            with(f::reminder(), "interval_value", json!(null)),
+        ]);
+        let err = validate_rows(&rows, &VEHICLE_SERVICE_REMINDER_SPEC).unwrap_err();
+        assert_eq!(
+            f::bad_request_message(err),
+            "data[1]: \"interval_value\" and \"interval_unit\" must be both set or both null"
+        );
     }
 
     // ---- duplicate_id: one per table ----

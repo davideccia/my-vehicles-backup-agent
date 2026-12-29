@@ -26,7 +26,7 @@ pub enum ApiError {
     /// configured).
     #[error("forbidden")]
     Forbidden,
-    /// 409 `{"error":"version_mismatch","expected":"6","received":"<x>"}`.
+    /// 409 `{"error":"version_mismatch","expected":"7","received":"<x>"}`.
     /// `received` is the empty string when absent/unparseable.
     #[error("version mismatch: expected {expected}, received {received}")]
     VersionMismatch { expected: String, received: String },

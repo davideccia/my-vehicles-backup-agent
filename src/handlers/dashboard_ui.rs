@@ -523,7 +523,7 @@ mod tests {
         .await;
 
         let req = TestRequest::get()
-            .uri("/dashboard/stats?version=6")
+            .uri("/dashboard/stats?version=7")
             .to_request();
         let resp = call_service(&app, req).await;
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
@@ -533,7 +533,7 @@ mod tests {
         );
 
         let req = TestRequest::get()
-            .uri("/dashboard/stats?version=6")
+            .uri("/dashboard/stats?version=7")
             .insert_header(("x-api-key", "secret"))
             .to_request();
         let resp = call_service(&app, req).await;

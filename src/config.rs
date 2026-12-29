@@ -3,7 +3,7 @@
 
 /// The only accepted schema version (wire contract §1.1). Fixed constant,
 /// not configurable.
-pub const SCHEMA_VERSION: &str = "6";
+pub const SCHEMA_VERSION: &str = "7";
 
 #[derive(Debug, Clone)]
 pub struct Config {

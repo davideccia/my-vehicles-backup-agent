@@ -1,4 +1,4 @@
-//! Strict decode of the POST envelope `{"version":"6","data":[...]}`.
+//! Strict decode of the POST envelope `{"version":"7","data":[...]}`.
 //! FROZEN signatures in Phase 0; bodies implemented by Agent B (Phase 1B).
 //!
 //! Rules:
@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn decode_envelope_accepts_vehicles_payload() {
         let env = decode_envelope(&f::body(&f::envelope(json!([f::vehicle()])))).unwrap();
-        assert_eq!(env.version, "6");
+        assert_eq!(env.version, "7");
         assert_eq!(env.data, f::rows(&[f::vehicle()]));
     }
 
@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn decode_envelope_rejects_unknown_top_level_key_for_vehicles() {
-        let body = f::body(&json!({"version":"6","data":[f::vehicle()],"extra":1}));
+        let body = f::body(&json!({"version":"7","data":[f::vehicle()],"extra":1}));
         let msg = f::bad_request_message(decode_envelope(&body).unwrap_err());
         assert!(msg.starts_with("invalid request body: "), "got: {msg}");
         assert!(msg.contains("unknown field `extra`"), "got: {msg}");
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn decode_envelope_rejects_unknown_top_level_key_for_vehicle_refuels() {
-        let body = f::body(&json!({"version":"6","data":[f::refuel()],"extra":1}));
+        let body = f::body(&json!({"version":"7","data":[f::refuel()],"extra":1}));
         let msg = f::bad_request_message(decode_envelope(&body).unwrap_err());
         assert!(msg.starts_with("invalid request body: "), "got: {msg}");
         assert!(msg.contains("unknown field `extra`"), "got: {msg}");
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn decode_envelope_rejects_unknown_top_level_key_for_vehicle_service_types() {
-        let body = f::body(&json!({"version":"6","data":[f::service_type()],"extra":1}));
+        let body = f::body(&json!({"version":"7","data":[f::service_type()],"extra":1}));
         let msg = f::bad_request_message(decode_envelope(&body).unwrap_err());
         assert!(msg.starts_with("invalid request body: "), "got: {msg}");
         assert!(msg.contains("unknown field `extra`"), "got: {msg}");
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn decode_envelope_rejects_unknown_top_level_key_for_vehicle_services() {
-        let body = f::body(&json!({"version":"6","data":[f::service()],"extra":1}));
+        let body = f::body(&json!({"version":"7","data":[f::service()],"extra":1}));
         let msg = f::bad_request_message(decode_envelope(&body).unwrap_err());
         assert!(msg.starts_with("invalid request body: "), "got: {msg}");
         assert!(msg.contains("unknown field `extra`"), "got: {msg}");
@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn decode_envelope_rejects_unknown_top_level_key_for_vehicle_service_reminders() {
-        let body = f::body(&json!({"version":"6","data":[f::reminder()],"extra":1}));
+        let body = f::body(&json!({"version":"7","data":[f::reminder()],"extra":1}));
         let msg = f::bad_request_message(decode_envelope(&body).unwrap_err());
         assert!(msg.starts_with("invalid request body: "), "got: {msg}");
         assert!(msg.contains("unknown field `extra`"), "got: {msg}");
@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn decode_envelope_omitted_data_yields_empty_rows() {
-        let env = decode_envelope(&f::body(&json!({"version":"6"}))).unwrap();
+        let env = decode_envelope(&f::body(&json!({"version":"7"}))).unwrap();
         assert!(
             env.data.is_empty(),
             "omitted data must decode to empty rows"
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn decode_envelope_null_data_yields_empty_rows() {
-        let env = decode_envelope(&f::body(&json!({"version":"6","data":null}))).unwrap();
+        let env = decode_envelope(&f::body(&json!({"version":"7","data":null}))).unwrap();
         assert!(env.data.is_empty(), "null data must decode to empty rows");
     }
 
@@ -216,14 +216,14 @@ mod tests {
 
     #[test]
     fn decode_envelope_rejects_non_array_data() {
-        let body = f::body(&json!({"version":"6","data":"oops"}));
+        let body = f::body(&json!({"version":"7","data":"oops"}));
         let msg = f::bad_request_message(decode_envelope(&body).unwrap_err());
         assert!(msg.starts_with("invalid request body: "), "got: {msg}");
     }
 
     #[test]
     fn decode_envelope_rejects_non_object_row() {
-        let body = f::body(&json!({"version":"6","data":[1]}));
+        let body = f::body(&json!({"version":"7","data":[1]}));
         let msg = f::bad_request_message(decode_envelope(&body).unwrap_err());
         assert!(msg.starts_with("invalid request body: "), "got: {msg}");
     }

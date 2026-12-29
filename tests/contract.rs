@@ -123,7 +123,7 @@ fn post_raw(uri: &str, key: Option<&str>, body: &str) -> test::TestRequest {
 }
 
 fn envelope(rows: Vec<Value>) -> Value {
-    json!({ "version": "6", "data": rows })
+    json!({ "version": "7", "data": rows })
 }
 
 /// POST a table and assert 201; returns the counts body.
@@ -209,7 +209,10 @@ fn reminder(id: &str, vehicle_id: &str, type_id: &str) -> Value {
         "id": id,
         "vehicle_id": vehicle_id,
         "vehicle_service_type_id": type_id,
-        "every": 365
+        "every": 15000,
+        "interval_value": 1,
+        "interval_unit": "YEARS",
+        "created_at": 20816
     })
 }
 
@@ -225,11 +228,11 @@ async fn post_then_get_round_trip() {
 
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicles?version=6", Some(KEY)).to_request(),
+        get_req("/backup/vehicles?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
-    assert_eq!(body["version"], "6");
+    assert_eq!(body["version"], "7");
     assert_eq!(by_id(body["data"].as_array().unwrap()), by_id(&rows));
 }
 
@@ -260,7 +263,7 @@ async fn second_post_drops_missing_records() {
 
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicles?version=6", Some(KEY)).to_request(),
+        get_req("/backup/vehicles?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -284,7 +287,7 @@ async fn empty_post_wipes_table() {
 
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicles?version=6", Some(KEY)).to_request(),
+        get_req("/backup/vehicles?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -380,12 +383,12 @@ async fn version_mismatch_is_rejected_and_does_not_write() {
     let body = expect_json(res, StatusCode::CONFLICT).await;
     assert_eq!(
         body,
-        json!({ "error": "version_mismatch", "expected": "6", "received": "5" })
+        json!({ "error": "version_mismatch", "expected": "7", "received": "5" })
     );
 
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicles?version=6", Some(KEY)).to_request(),
+        get_req("/backup/vehicles?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -435,10 +438,10 @@ async fn healthcheck_is_public_and_unversioned() {
 #[actix_web::test]
 async fn ping_is_public_and_version_gated() {
     let (_db, app) = spawn!(KEY);
-    let res = test::call_service(&app, get_req("/ping?version=6", None).to_request()).await;
+    let res = test::call_service(&app, get_req("/ping?version=7", None).to_request()).await;
     let body = expect_json(res, StatusCode::OK).await;
     assert_eq!(body["status"], "ok");
-    assert_eq!(body["schema_version"], "6");
+    assert_eq!(body["schema_version"], "7");
     // UTC ISO-8601 with millisecond precision and literal Z.
     let timestamp = body["timestamp"].as_str().unwrap();
     assert_eq!(timestamp.len(), 24, "unexpected timestamp: {timestamp}");
@@ -448,7 +451,7 @@ async fn ping_is_public_and_version_gated() {
     let body = expect_json(res, StatusCode::CONFLICT).await;
     assert_eq!(
         body,
-        json!({ "error": "version_mismatch", "expected": "6", "received": "5" })
+        json!({ "error": "version_mismatch", "expected": "7", "received": "5" })
     );
 }
 
@@ -463,7 +466,7 @@ async fn dashboard_stats() {
 
     let res = test::call_service(
         &app,
-        get_req("/dashboard/stats?version=6", Some(KEY)).to_request(),
+        get_req("/dashboard/stats?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -488,7 +491,7 @@ async fn full_backup_sequence_in_client_order() {
     let (_db, app) = spawn!(KEY);
 
     // Step PING (the ViewModel pings before uploading).
-    let res = test::call_service(&app, get_req("/ping?version=6", Some(KEY)).to_request()).await;
+    let res = test::call_service(&app, get_req("/ping?version=7", Some(KEY)).to_request()).await;
     expect_json(res, StatusCode::OK).await;
 
     let vehicles = vec![vehicle("v1", "AA111AA"), vehicle("v2", "BB222BB")];
@@ -517,7 +520,7 @@ async fn full_backup_sequence_in_client_order() {
     // After success the VM reloads dashboard stats.
     let res = test::call_service(
         &app,
-        get_req("/dashboard/stats?version=6", Some(KEY)).to_request(),
+        get_req("/dashboard/stats?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -568,11 +571,11 @@ async fn restore_sequence_in_client_order_round_trips_all_tables() {
     ] {
         let res = test::call_service(
             &app,
-            get_req(&format!("{path}?version=6"), Some(KEY)).to_request(),
+            get_req(&format!("{path}?version=7"), Some(KEY)).to_request(),
         )
         .await;
         let body = expect_json(res, StatusCode::OK).await;
-        assert_eq!(body["version"], "6");
+        assert_eq!(body["version"], "7");
         let data = body["data"].as_array().unwrap();
         assert_eq!(by_id(data), by_id(&posted), "round-trip failed for {path}");
         imported += data.len();
@@ -600,7 +603,7 @@ async fn omitted_optional_fields_serialize_as_null_on_get() {
 
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicles?version=6", Some(KEY)).to_request(),
+        get_req("/backup/vehicles?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -618,7 +621,7 @@ async fn explicit_null_optional_fields_round_trip() {
 
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicle_refuels?version=6", Some(KEY)).to_request(),
+        get_req("/backup/vehicle_refuels?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -636,7 +639,7 @@ async fn null_data_wipes_table() {
         post_req(
             "/backup/vehicles",
             Some(KEY),
-            &json!({ "version": "6", "data": null }),
+            &json!({ "version": "7", "data": null }),
         )
         .to_request(),
     )
@@ -652,7 +655,7 @@ async fn omitted_data_wipes_table() {
 
     let res = test::call_service(
         &app,
-        post_req("/backup/vehicles", Some(KEY), &json!({ "version": "6" })).to_request(),
+        post_req("/backup/vehicles", Some(KEY), &json!({ "version": "7" })).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::CREATED).await;
@@ -726,7 +729,7 @@ async fn malformed_json_body_is_409_received_empty() {
     let body = expect_json(res, StatusCode::CONFLICT).await;
     assert_eq!(
         body,
-        json!({ "error": "version_mismatch", "expected": "6", "received": "" })
+        json!({ "error": "version_mismatch", "expected": "7", "received": "" })
     );
 }
 
@@ -746,7 +749,7 @@ async fn non_string_body_version_is_409_received_empty() {
     let body = expect_json(res, StatusCode::CONFLICT).await;
     assert_eq!(
         body,
-        json!({ "error": "version_mismatch", "expected": "6", "received": "" })
+        json!({ "error": "version_mismatch", "expected": "7", "received": "" })
     );
 }
 
@@ -765,7 +768,7 @@ async fn post_version_comes_from_body_not_query() {
     let res = test::call_service(
         &app,
         post_req(
-            "/backup/vehicles?version=6",
+            "/backup/vehicles?version=7",
             Some(KEY),
             &json!({ "data": [] }),
         )
@@ -775,7 +778,7 @@ async fn post_version_comes_from_body_not_query() {
     let body = expect_json(res, StatusCode::CONFLICT).await;
     assert_eq!(
         body,
-        json!({ "error": "version_mismatch", "expected": "6", "received": "" })
+        json!({ "error": "version_mismatch", "expected": "7", "received": "" })
     );
 }
 
@@ -786,7 +789,7 @@ async fn get_missing_version_is_409_received_empty() {
     let body = expect_json(res, StatusCode::CONFLICT).await;
     assert_eq!(
         body,
-        json!({ "error": "version_mismatch", "expected": "6", "received": "" })
+        json!({ "error": "version_mismatch", "expected": "7", "received": "" })
     );
 }
 
@@ -796,7 +799,7 @@ async fn unset_server_key_rejects_protected_routes() {
     // Never fail open: even a matching (empty) client key is rejected.
     let res = test::call_service(
         &app,
-        get_req("/dashboard/stats?version=6", Some("")).to_request(),
+        get_req("/dashboard/stats?version=7", Some("")).to_request(),
     )
     .await;
     expect_error(res, StatusCode::UNAUTHORIZED, "unauthorized").await;
@@ -810,13 +813,13 @@ async fn unset_server_key_rejects_protected_routes() {
 
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicles?version=6", Some("")).to_request(),
+        get_req("/backup/vehicles?version=7", Some("")).to_request(),
     )
     .await;
     expect_error(res, StatusCode::UNAUTHORIZED, "unauthorized").await;
 
     // Exempt routes stay public.
-    let res = test::call_service(&app, get_req("/ping?version=6", None).to_request()).await;
+    let res = test::call_service(&app, get_req("/ping?version=7", None).to_request()).await;
     expect_json(res, StatusCode::OK).await;
     let res = test::call_service(&app, get_req("/healthcheck", None).to_request()).await;
     expect_json(res, StatusCode::OK).await;
@@ -827,7 +830,7 @@ async fn ping_ignores_api_key_header() {
     let (_db, app) = spawn!(KEY);
     let res = test::call_service(
         &app,
-        get_req("/ping?version=6", Some("wrong-key")).to_request(),
+        get_req("/ping?version=7", Some("wrong-key")).to_request(),
     )
     .await;
     expect_json(res, StatusCode::OK).await;
@@ -838,7 +841,7 @@ async fn stats_gates_key_and_version() {
     let (_db, app) = spawn!(KEY);
     let res = test::call_service(
         &app,
-        get_req("/dashboard/stats?version=6", None).to_request(),
+        get_req("/dashboard/stats?version=7", None).to_request(),
     )
     .await;
     expect_error(res, StatusCode::UNAUTHORIZED, "unauthorized").await;
@@ -851,14 +854,14 @@ async fn stats_gates_key_and_version() {
     let body = expect_json(res, StatusCode::CONFLICT).await;
     assert_eq!(
         body,
-        json!({ "error": "version_mismatch", "expected": "6", "received": "5" })
+        json!({ "error": "version_mismatch", "expected": "7", "received": "5" })
     );
 
     let res = test::call_service(&app, get_req("/dashboard/stats", Some(KEY)).to_request()).await;
     let body = expect_json(res, StatusCode::CONFLICT).await;
     assert_eq!(
         body,
-        json!({ "error": "version_mismatch", "expected": "6", "received": "" })
+        json!({ "error": "version_mismatch", "expected": "7", "received": "" })
     );
 }
 
@@ -867,14 +870,14 @@ async fn get_backup_requires_api_key() {
     let (_db, app) = spawn!(KEY);
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicles?version=6", None).to_request(),
+        get_req("/backup/vehicles?version=7", None).to_request(),
     )
     .await;
     expect_error(res, StatusCode::UNAUTHORIZED, "unauthorized").await;
 
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicles?version=6", Some("wrong-key")).to_request(),
+        get_req("/backup/vehicles?version=7", Some("wrong-key")).to_request(),
     )
     .await;
     expect_error(res, StatusCode::UNAUTHORIZED, "unauthorized").await;
@@ -897,12 +900,12 @@ async fn backup_is_fail_fast_without_cross_table_rollback() {
     let body = expect_json(res, StatusCode::CONFLICT).await;
     assert_eq!(
         body,
-        json!({ "error": "version_mismatch", "expected": "6", "received": "5" })
+        json!({ "error": "version_mismatch", "expected": "7", "received": "5" })
     );
 
     let res = test::call_service(
         &app,
-        get_req("/backup/vehicles?version=6", Some(KEY)).to_request(),
+        get_req("/backup/vehicles?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -915,7 +918,7 @@ async fn unknown_table_is_404() {
     // `attachments` is out of scope for v1: no route exists.
     let res = test::call_service(
         &app,
-        get_req("/backup/attachments?version=6", Some(KEY)).to_request(),
+        get_req("/backup/attachments?version=7", Some(KEY)).to_request(),
     )
     .await;
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
@@ -985,7 +988,7 @@ async fn payload_over_default_256kb_is_accepted() {
 
     let res = test::call_service(
         &app,
-        get_req("/dashboard/stats?version=6", Some(KEY)).to_request(),
+        get_req("/dashboard/stats?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -1000,7 +1003,7 @@ async fn stats_after_wipe_returns_zeros() {
 
     let res = test::call_service(
         &app,
-        get_req("/dashboard/stats?version=6", Some(KEY)).to_request(),
+        get_req("/dashboard/stats?version=7", Some(KEY)).to_request(),
     )
     .await;
     let body = expect_json(res, StatusCode::OK).await;
@@ -1067,7 +1070,7 @@ async fn host_gate_runs_before_api_key() {
 #[actix_web::test]
 async fn host_gate_rejects_missing_host_header() {
     let (_db, app) = spawn_with_host!(KEY, ALLOWED);
-    let req = get_req("/dashboard/stats?version=6", Some(KEY)).to_request();
+    let req = get_req("/dashboard/stats?version=7", Some(KEY)).to_request();
     let res = test::call_service(&app, req).await;
     expect_error(res, StatusCode::FORBIDDEN, "forbidden").await;
 }
@@ -1075,7 +1078,7 @@ async fn host_gate_rejects_missing_host_header() {
 #[actix_web::test]
 async fn host_gate_accepts_matching_host_on_stats() {
     let (_db, app) = spawn_with_host!(KEY, ALLOWED);
-    let req = get_req("/dashboard/stats?version=6", Some(KEY))
+    let req = get_req("/dashboard/stats?version=7", Some(KEY))
         .insert_header(("Host", ALLOWED_HOST_HEADER))
         .to_request();
     let res = test::call_service(&app, req).await;
@@ -1096,12 +1099,12 @@ async fn host_gate_leaves_healthcheck_open_for_ip() {
 #[actix_web::test]
 async fn host_gate_gates_ping() {
     let (_db, app) = spawn_with_host!(KEY, ALLOWED);
-    let ok = get_req("/ping?version=6", None)
+    let ok = get_req("/ping?version=7", None)
         .insert_header(("Host", ALLOWED_HOST_HEADER))
         .to_request();
     assert_eq!(test::call_service(&app, ok).await.status(), StatusCode::OK);
 
-    let ip = get_req("/ping?version=6", None)
+    let ip = get_req("/ping?version=7", None)
         .insert_header(("Host", IP_HOST_HEADER))
         .to_request();
     let res = test::call_service(&app, ip).await;
@@ -1120,4 +1123,175 @@ async fn host_gate_disabled_when_unset_accepts_ip() {
     .to_request();
     let res = test::call_service(&app, req).await;
     assert_eq!(res.status(), StatusCode::CREATED);
+}
+
+// ---- Reminder cadence (schema v7) ----
+
+/// POST one reminder row and return the response.
+macro_rules! post_reminder {
+    ($app:expr, $row:expr) => {
+        test::call_service(
+            &$app,
+            post_req(
+                "/backup/vehicle_service_reminders",
+                Some(KEY),
+                &envelope(vec![$row]),
+            )
+            .to_request(),
+        )
+        .await
+    };
+}
+
+/// GET the reminders table and return its `data` array.
+macro_rules! get_reminders {
+    ($app:expr) => {{
+        let res = test::call_service(
+            &$app,
+            get_req("/backup/vehicle_service_reminders?version=7", Some(KEY)).to_request(),
+        )
+        .await;
+        expect_json(res, StatusCode::OK).await["data"].clone()
+    }};
+}
+
+#[actix_web::test]
+async fn reminder_with_km_cadence_only_round_trips_with_null_interval() {
+    let (_db, app) = spawn!(KEY);
+    let row = json!({
+        "id": "rem1",
+        "vehicle_id": "v1",
+        "vehicle_service_type_id": "st1",
+        "every": 15000
+    });
+    post_ok!(app, "/backup/vehicle_service_reminders", vec![row]);
+
+    assert_eq!(
+        get_reminders!(app),
+        json!([{
+            "id": "rem1",
+            "vehicle_id": "v1",
+            "vehicle_service_type_id": "st1",
+            "every": 15000,
+            "interval_value": null,
+            "interval_unit": null,
+            "created_at": null
+        }])
+    );
+}
+
+#[actix_web::test]
+async fn reminder_with_time_cadence_only_round_trips_with_null_every() {
+    let (_db, app) = spawn!(KEY);
+    let row = json!({
+        "id": "rem1",
+        "vehicle_id": "v1",
+        "vehicle_service_type_id": "st1",
+        "every": null,
+        "interval_value": 2,
+        "interval_unit": "YEARS",
+        "created_at": 20816
+    });
+    post_ok!(app, "/backup/vehicle_service_reminders", vec![row.clone()]);
+
+    assert_eq!(get_reminders!(app), json!([row]));
+}
+
+#[actix_web::test]
+async fn reminder_with_both_cadences_round_trips() {
+    let (_db, app) = spawn!(KEY);
+    let row = reminder("rem1", "v1", "st1");
+    post_ok!(app, "/backup/vehicle_service_reminders", vec![row.clone()]);
+
+    assert_eq!(get_reminders!(app), json!([row]));
+}
+
+#[actix_web::test]
+async fn reminder_every_interval_unit_is_accepted() {
+    let (_db, app) = spawn!(KEY);
+    let rows: Vec<Value> = ["DAYS", "MONTHS", "YEARS"]
+        .iter()
+        .map(|unit| {
+            let mut row = reminder(&format!("rem-{unit}"), "v1", "st1");
+            row["interval_unit"] = json!(unit);
+            row
+        })
+        .collect();
+    post_ok!(app, "/backup/vehicle_service_reminders", rows.clone());
+
+    let data = get_reminders!(app);
+    assert_eq!(by_id(data.as_array().unwrap()), by_id(&rows));
+}
+
+#[actix_web::test]
+async fn reminder_invalid_interval_unit_is_rejected() {
+    let (_db, app) = spawn!(KEY);
+    let mut row = reminder("rem1", "v1", "st1");
+    row["interval_unit"] = json!("WEEKS");
+    let res = post_reminder!(app, row);
+    expect_error(
+        res,
+        StatusCode::BAD_REQUEST,
+        "data[0]: \"interval_unit\" must be one of [DAYS MONTHS YEARS]",
+    )
+    .await;
+}
+
+#[actix_web::test]
+async fn reminder_half_set_interval_is_rejected() {
+    let (_db, app) = spawn!(KEY);
+    let mut row = reminder("rem1", "v1", "st1");
+    row.as_object_mut().unwrap().remove("interval_unit");
+    let res = post_reminder!(app, row);
+    expect_error(
+        res,
+        StatusCode::BAD_REQUEST,
+        "data[0]: \"interval_value\" and \"interval_unit\" must be both set or both null",
+    )
+    .await;
+}
+
+#[actix_web::test]
+async fn reminder_without_any_cadence_is_rejected_and_does_not_write() {
+    let (_db, app) = spawn!(KEY);
+    post_ok!(
+        app,
+        "/backup/vehicle_service_reminders",
+        vec![reminder("keep", "v1", "st1")]
+    );
+    let row = json!({
+        "id": "rem1",
+        "vehicle_id": "v1",
+        "vehicle_service_type_id": "st1",
+        "every": null,
+        "interval_value": null,
+        "interval_unit": null,
+        "created_at": 20816
+    });
+    let res = post_reminder!(app, row);
+    expect_error(
+        res,
+        StatusCode::BAD_REQUEST,
+        "data[0]: \"every\" or \"interval_value\"/\"interval_unit\" is required",
+    )
+    .await;
+
+    assert_eq!(get_reminders!(app), json!([reminder("keep", "v1", "st1")]));
+}
+
+#[actix_web::test]
+async fn schema_version_6_is_rejected() {
+    let (_db, app) = spawn!(KEY);
+    let mut body = envelope(vec![reminder("rem1", "v1", "st1")]);
+    body["version"] = json!("6");
+    let res = test::call_service(
+        &app,
+        post_req("/backup/vehicle_service_reminders", Some(KEY), &body).to_request(),
+    )
+    .await;
+    let body = expect_json(res, StatusCode::CONFLICT).await;
+    assert_eq!(
+        body,
+        json!({ "error": "version_mismatch", "expected": "7", "received": "6" })
+    );
 }

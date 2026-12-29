@@ -78,11 +78,35 @@ pub struct VehicleService {
     pub odometer: Option<i64>,
 }
 
+/// Unit of a reminder's time-based cadence (schema v7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IntervalUnit {
+    #[serde(rename = "DAYS")]
+    Days,
+    #[serde(rename = "MONTHS")]
+    Months,
+    #[serde(rename = "YEARS")]
+    Years,
+}
+
+/// A reminder fires on `every` km and/or every `interval_value`
+/// `interval_unit`. At least one cadence is set, and the interval pair is
+/// both set or both null — enforced by `VEHICLE_SERVICE_REMINDER_SPEC`'s
+/// row check, not by the type.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VehicleServiceReminder {
     pub id: String,
     pub vehicle_id: String,
     pub vehicle_service_type_id: String,
-    pub every: i64,
+    /// Interval in km.
+    #[serde(default)]
+    pub every: Option<i64>,
+    #[serde(default)]
+    pub interval_value: Option<i64>,
+    #[serde(default)]
+    pub interval_unit: Option<IntervalUnit>,
+    /// Creation date as epoch-day.
+    #[serde(default)]
+    pub created_at: Option<i64>,
 }

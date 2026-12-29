@@ -16,8 +16,8 @@ use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions, SqliteRow};
 use sqlx::{QueryBuilder, Row, SqliteConnection, SqlitePool};
 
 use crate::models::{
-    FuelType, FuelUnit, Vehicle, VehicleRefuel, VehicleService, VehicleServiceReminder,
-    VehicleServiceType,
+    FuelType, FuelUnit, IntervalUnit, Vehicle, VehicleRefuel, VehicleService,
+    VehicleServiceReminder, VehicleServiceType,
 };
 use crate::store::{Store, StoreError, SyncCounts};
 
@@ -158,6 +158,25 @@ fn fuel_unit_str(fuel_unit: FuelUnit) -> &'static str {
     }
 }
 
+fn interval_unit_str(unit: IntervalUnit) -> &'static str {
+    match unit {
+        IntervalUnit::Days => "DAYS",
+        IntervalUnit::Months => "MONTHS",
+        IntervalUnit::Years => "YEARS",
+    }
+}
+
+fn interval_unit_from_str(value: String) -> Result<IntervalUnit, sqlx::Error> {
+    match value.as_str() {
+        "DAYS" => Ok(IntervalUnit::Days),
+        "MONTHS" => Ok(IntervalUnit::Months),
+        "YEARS" => Ok(IntervalUnit::Years),
+        other => Err(sqlx::Error::Decode(
+            format!("unknown interval_unit {other:?}").into(),
+        )),
+    }
+}
+
 fn fuel_type_from_str(value: String) -> Result<FuelType, sqlx::Error> {
     match value.as_str() {
         "PETROL" => Ok(FuelType::Petrol),
@@ -244,6 +263,12 @@ impl<'r> sqlx::FromRow<'r, SqliteRow> for VehicleServiceReminder {
             vehicle_id: row.try_get("vehicle_id")?,
             vehicle_service_type_id: row.try_get("vehicle_service_type_id")?,
             every: row.try_get("every")?,
+            interval_value: row.try_get("interval_value")?,
+            interval_unit: row
+                .try_get::<Option<String>, _>("interval_unit")?
+                .map(interval_unit_from_str)
+                .transpose()?,
+            created_at: row.try_get("created_at")?,
         })
     }
 }
@@ -331,13 +356,17 @@ async fn insert_vehicle_service_reminders(
     rows: &[VehicleServiceReminder],
 ) -> Result<(), sqlx::Error> {
     let mut qb = QueryBuilder::new(
-        "INSERT INTO vehicle_service_reminders (id, vehicle_id, vehicle_service_type_id, every) ",
+        "INSERT INTO vehicle_service_reminders (id, vehicle_id, vehicle_service_type_id, every, \
+         interval_value, interval_unit, created_at) ",
     );
     qb.push_values(rows, |mut b, r| {
         b.push_bind(&r.id)
             .push_bind(&r.vehicle_id)
             .push_bind(&r.vehicle_service_type_id)
-            .push_bind(r.every);
+            .push_bind(r.every)
+            .push_bind(r.interval_value)
+            .push_bind(r.interval_unit.map(interval_unit_str))
+            .push_bind(r.created_at);
     });
     qb.build().execute(&mut *tx).await?;
     Ok(())
@@ -511,12 +540,26 @@ mod tests {
         }
     }
 
+    /// Km-only reminder (the only shape v6 could express).
     fn reminder(id: &str, vehicle_id: &str, every: i64) -> VehicleServiceReminder {
         VehicleServiceReminder {
             id: id.to_owned(),
             vehicle_id: vehicle_id.to_owned(),
             vehicle_service_type_id: "type-1".to_owned(),
-            every,
+            every: Some(every),
+            interval_value: None,
+            interval_unit: None,
+            created_at: None,
+        }
+    }
+
+    fn time_reminder(id: &str, value: i64, unit: IntervalUnit) -> VehicleServiceReminder {
+        VehicleServiceReminder {
+            every: None,
+            interval_value: Some(value),
+            interval_unit: Some(unit),
+            created_at: Some(20_816),
+            ..reminder(id, "v1", 0)
         }
     }
 
@@ -848,7 +891,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn vehicle_service_reminder_round_trips_all_fields() {
+    async fn vehicle_service_reminder_round_trips_km_only_row() {
         let store = memory_store().await;
         let row = reminder("r1", "v1", 10_000);
 
@@ -860,6 +903,121 @@ mod tests {
         assert_eq!(
             store.fetch_vehicle_service_reminders().await.unwrap(),
             vec![row]
+        );
+    }
+
+    #[tokio::test]
+    async fn vehicle_service_reminder_round_trips_every_interval_unit() {
+        let store = memory_store().await;
+        let rows = vec![
+            time_reminder("r1", 180, IntervalUnit::Days),
+            time_reminder("r2", 6, IntervalUnit::Months),
+            time_reminder("r3", 2, IntervalUnit::Years),
+        ];
+
+        store
+            .sync_vehicle_service_reminders(rows.clone())
+            .await
+            .unwrap();
+
+        let mut fetched = store.fetch_vehicle_service_reminders().await.unwrap();
+        fetched.sort_by(|a, b| a.id.cmp(&b.id));
+        assert_eq!(fetched, rows);
+    }
+
+    #[tokio::test]
+    async fn vehicle_service_reminder_round_trips_km_and_time_cadence() {
+        let store = memory_store().await;
+        let row = VehicleServiceReminder {
+            every: Some(15_000),
+            ..time_reminder("r1", 1, IntervalUnit::Years)
+        };
+
+        store
+            .sync_vehicle_service_reminders(vec![row.clone()])
+            .await
+            .unwrap();
+
+        assert_eq!(
+            store.fetch_vehicle_service_reminders().await.unwrap(),
+            vec![row]
+        );
+    }
+
+    #[tokio::test]
+    async fn migration_000006_preserves_v6_reminders_with_null_new_columns() {
+        // Bring a DB to the v6 schema through sqlx's own bookkeeping, using
+        // only the migrations that predate 000006.
+        let migrations_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/store/migrations");
+        let v6_dir = std::env::temp_dir().join(format!(
+            "mvba-migration-test-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        std::fs::create_dir_all(&v6_dir).unwrap();
+        for entry in std::fs::read_dir(&migrations_dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            if name.as_str() < "20261229000006" {
+                std::fs::copy(&path, v6_dir.join(name)).unwrap();
+            }
+        }
+        let options = SqliteConnectOptions::new()
+            .filename(":memory:")
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
+        sqlx::migrate::Migrator::new(v6_dir.as_path())
+            .await
+            .unwrap()
+            .run(&pool)
+            .await
+            .unwrap();
+        std::fs::remove_dir_all(&v6_dir).unwrap();
+        sqlx::query(
+            "INSERT INTO vehicle_service_reminders (id, vehicle_id, vehicle_service_type_id, every) \
+             VALUES ('r1', 'v1', 'type-1', 10000), ('r2', 'v2', 'type-1', 30000)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        sqlx::migrate!("./src/store/migrations")
+            .run(&pool)
+            .await
+            .unwrap();
+
+        let store = SqliteStore { pool };
+        let mut fetched = store.fetch_vehicle_service_reminders().await.unwrap();
+        fetched.sort_by(|a, b| a.id.cmp(&b.id));
+        assert_eq!(
+            fetched,
+            vec![reminder("r1", "v1", 10_000), reminder("r2", "v2", 30_000)]
+        );
+    }
+
+    #[tokio::test]
+    async fn migration_000006_recreates_reminder_indexes() {
+        let store = memory_store().await;
+
+        let mut indexes: Vec<String> = sqlx::query_scalar(
+            "SELECT name FROM sqlite_master \
+             WHERE type = 'index' AND tbl_name = 'vehicle_service_reminders' AND sql IS NOT NULL",
+        )
+        .fetch_all(&store.pool)
+        .await
+        .unwrap();
+        indexes.sort();
+
+        assert_eq!(
+            indexes,
+            vec![
+                "vehicle_service_reminders_vehicle_id_index",
+                "vehicle_service_reminders_vehicle_service_type_id_index",
+            ]
         );
     }
 

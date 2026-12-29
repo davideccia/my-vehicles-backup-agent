@@ -57,10 +57,10 @@ The server listens on `0.0.0.0:3000` by default. Try it:
 curl http://localhost:3000/healthcheck
 # {"status":"ok"}
 
-curl "http://localhost:3000/ping?version=6"
-# {"status":"ok","schema_version":"6","timestamp":"2026-12-29T10:00:00.000Z"}
+curl "http://localhost:3000/ping?version=7"
+# {"status":"ok","schema_version":"7","timestamp":"2026-12-29T10:00:00.000Z"}
 
-curl -H "x-api-key: your-secret" "http://localhost:3000/dashboard/stats?version=6"
+curl -H "x-api-key: your-secret" "http://localhost:3000/dashboard/stats?version=7"
 # {"data":{"vehicles":0,"refuels":0,"services":0,"service_types":0,"service_reminders":0}}
 ```
 
@@ -74,10 +74,10 @@ curl -H "x-api-key: your-secret" "http://localhost:3000/dashboard/stats?version=
 | Method | Path                         | Host gate | API key   | Version gate         |
 | ------ | ---------------------------- | --------- | --------- | -------------------- |
 | GET    | `/healthcheck`               | no        | no        | no                   |
-| GET    | `/ping?version=6`            | yes       | no        | yes → 409            |
-| GET    | `/dashboard/stats?version=6` | yes       | yes → 401 | yes                  |
+| GET    | `/ping?version=7`            | yes       | no        | yes → 409            |
+| GET    | `/dashboard/stats?version=7` | yes       | yes → 401 | yes                  |
 | POST   | `/backup/{table}`            | yes       | yes       | yes (body `version`) |
-| GET    | `/backup/{table}?version=6`  | yes       | yes       | yes                  |
+| GET    | `/backup/{table}?version=7`  | yes       | yes       | yes                  |
 
 `{table}` is one of: `vehicles`, `vehicle_refuels`, `vehicle_service_types`,
 `vehicle_services`, `vehicle_service_reminders`.
@@ -95,18 +95,25 @@ Key semantics:
   `401 {"error":"unauthorized"}` on every protected route.
 - **Version gate:** GET reads `?version=`, POST reads the body's `version`
   field. A mismatch returns
-  `409 {"error":"version_mismatch","expected":"6","received":"<x>"}`.
+  `409 {"error":"version_mismatch","expected":"7","received":"<x>"}`.
 - **Host gate:** when `ALLOWED_HOST` is set, requests whose `Host` header
   doesn't match it return `403 {"error":"forbidden"}` (checked before the API
   key; `/healthcheck` is always exempt).
 - **POST** responds `201 {"upserted_count":N,"deleted_count":M}`;
-  **GET** responds `200 {"version":"6","data":[rows]}`.
+  **GET** responds `200 {"version":"7","data":[rows]}`.
 - Internal failures return `500 {"error":"internal_error"}`; the real error
   is logged, never leaked.
+- **Reminder cadence** (`vehicle_service_reminders`): `every` (km),
+  `interval_value` + `interval_unit` (`DAYS` | `MONTHS` | `YEARS`) and
+  `created_at` (epoch-day) are all nullable. A row needs `every` and/or the
+  interval pair, and the pair is both set or both null; anything else is a
+  `400`. Value ranges are left to the app.
 
 > [!NOTE]
-> The schema version is fixed at **`"6"`** — hardcoded in the binary, never
-> read from the environment. Clients must send `version=6` or receive `409`.
+> The schema version is fixed at **`"7"`** — hardcoded in the binary, never
+> read from the environment. Clients must send `version=7` or receive `409`;
+> there is no compatibility with `"6"`. See
+> [Upgrading from 0.2.x](#upgrading-from-02x-schema-6--7).
 
 Exact response/error bodies and parity corner cases are encoded in the
 contract suite: [tests/contract.rs](tests/contract.rs).
@@ -225,6 +232,24 @@ docker compose up -d
 > [!TIP]
 > In production pin a version tag (e.g. `:1.0.0`) rather than `:latest`.
 > If the GHCR package is private, run `docker login ghcr.io` first.
+
+### Upgrading from 0.2.x (schema 6 → 7)
+
+0.3.0 speaks schema **`"7"`** only and migrates the SQLite file at startup
+(`vehicle_service_reminders` is rebuilt; existing reminders keep their km
+`every`, the new columns start as `NULL`).
+
+1. **Back up the database first**, e.g. with the container stopped:
+   `sqlite3 ./data/sqlite/database.sqlite ".backup ./database-v6.sqlite"`.
+2. Pull and start the new image; the migration runs automatically.
+3. Update the **My Vehicles app to 1.1.0** at the same time: app and server
+   must move together. A schema-6 client gets `409` from 0.3.0, and the
+   1.1.0 app gets `409` from a 0.2.x server.
+
+> [!WARNING]
+> **Rollback is not possible in place.** Once migrated, the database refuses
+> to start under 0.2.x (unknown applied migration). To go back, restore the
+> `.backup` copy and run the 0.2.x image.
 
 ## Security
 
