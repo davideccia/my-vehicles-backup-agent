@@ -7,7 +7,7 @@
 //! - wire contract §1.5/§1.6 (full backup/restore sequences in client
 //!   order: vehicles, vehicle_refuels, vehicle_services,
 //!   vehicle_service_types, vehicle_service_reminders);
-//! - docs/01-contract.md parity corner cases.
+//! - parity corner cases.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -579,7 +579,7 @@ async fn restore_sequence_in_client_order_round_trips_all_tables() {
     assert_eq!(imported, 9);
 }
 
-// ---- Parity corner cases (docs/01-contract.md) ----
+// ---- Parity corner cases ----
 
 #[actix_web::test]
 async fn omitted_optional_fields_serialize_as_null_on_get() {

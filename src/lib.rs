@@ -22,7 +22,7 @@ use crate::handlers::{backup, dashboard, ping};
 use crate::middleware::{allowed_host::allowed_host, api_key::api_key, version::schema_version};
 use crate::store::Store;
 
-/// Full route table (docs/01-contract.md):
+/// Full route table:
 /// - `/healthcheck`: no gates (Docker healthcheck hits it via localhost).
 /// - `/ping`: host gate (when `ALLOWED_HOST` is set) + version gate, no API key.
 /// - `/dashboard/stats` + `/backup/*`: host gate, then API key, then version

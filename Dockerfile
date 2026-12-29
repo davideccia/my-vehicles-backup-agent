@@ -73,8 +73,7 @@ VOLUME ["/www/storage/database"]
 # Timing mirrors the Go reference. Unlike Go's net/http (which auto-answers
 # HEAD for GET handlers), actix-web returns 405 for HEAD on a GET-only route,
 # so this uses a real GET (`wget -O /dev/null`) instead of Go's `--spider`.
-# NOTE: the port is baked at 3000 even if APP_PORT is overridden (Go parity)
-# — see docs/02-deployment.md.
+# NOTE: the port is baked at 3000 even if APP_PORT is overridden (Go parity).
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 \
   CMD wget -q -O /dev/null http://127.0.0.1:3000/healthcheck || exit 1
 
