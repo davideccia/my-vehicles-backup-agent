@@ -60,6 +60,7 @@ mod tests {
     fn config(allowed: Option<&str>) -> web::Data<Config> {
         web::Data::new(Config {
             api_key: "secret".into(),
+            dashboard_password: String::new(),
             host: "0.0.0.0".into(),
             port: 3000,
             db_path: "test.sqlite".into(),

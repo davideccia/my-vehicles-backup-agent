@@ -10,6 +10,11 @@ pub struct Config {
     /// `API_KEY` — shared secret for `x-api-key`. Empty (unset) means every
     /// protected route rejects with 401.
     pub api_key: String,
+    /// `DASHBOARD_PASSWORD` — password for the browser dashboard, separate
+    /// from `api_key`: reading counts must not require the key that can
+    /// rewrite/delete backups. Empty (unset) means the dashboard is
+    /// disabled — its routes answer 404, never fail open.
+    pub dashboard_password: String,
     /// `APP_HOST`, default `0.0.0.0` (LAN access).
     pub host: String,
     /// `APP_PORT`, default `3000`.
@@ -27,6 +32,7 @@ impl Config {
     pub fn from_env() -> Self {
         Self {
             api_key: std::env::var("API_KEY").unwrap_or_default(),
+            dashboard_password: std::env::var("DASHBOARD_PASSWORD").unwrap_or_default(),
             host: std::env::var("APP_HOST").unwrap_or_else(|_| "0.0.0.0".into()),
             port: std::env::var("APP_PORT")
                 .ok()

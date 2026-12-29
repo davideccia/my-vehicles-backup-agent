@@ -7,6 +7,7 @@ pub mod error;
 pub mod handlers;
 pub mod middleware;
 pub mod models;
+pub mod session;
 pub mod store;
 pub mod validation;
 
@@ -18,7 +19,7 @@ use actix_web::middleware::from_fn;
 use actix_web::{App, Error, web};
 
 use crate::config::Config;
-use crate::handlers::{backup, dashboard, ping};
+use crate::handlers::{backup, dashboard, dashboard_ui, ping};
 use crate::middleware::{allowed_host::allowed_host, api_key::api_key, version::schema_version};
 use crate::store::Store;
 
@@ -29,6 +30,10 @@ use crate::store::Store;
 ///   gate. The last `.wrap` runs first, so
 ///   `.wrap(schema_version).wrap(api_key).wrap(allowed_host)` checks the host
 ///   first, then the key, then the version.
+/// - `/dashboard` (GET), `/dashboard/login` (POST), `/dashboard/logout`
+///   (POST): host gate only — no API key, no version gate (those are for the
+///   machine-to-machine API). Password/session handling lives in the
+///   handlers; an empty `DASHBOARD_PASSWORD` makes all three answer 404.
 ///
 /// Callers add `.wrap(Logger::default())` themselves (main.rs and the
 /// contract suite both do): Logger changes the response body type, which
@@ -64,6 +69,17 @@ pub fn configure_app(
                 .wrap(from_fn(api_key))
                 .wrap(from_fn(allowed_host))
                 .route(web::get().to(dashboard::stats)),
+        )
+        // MUST stay registered AFTER the `/dashboard/stats` resource above:
+        // actix matches in registration order and a scope is a prefix match,
+        // so registering this scope first would shadow the frozen JSON API.
+        // Host gate only: the version gate is for the machine-to-machine API.
+        .service(
+            web::scope("/dashboard")
+                .wrap(from_fn(allowed_host))
+                .service(web::resource("").route(web::get().to(dashboard_ui::index)))
+                .service(web::resource("/login").route(web::post().to(dashboard_ui::login)))
+                .service(web::resource("/logout").route(web::post().to(dashboard_ui::logout))),
         )
         .service(
             web::scope("/backup")

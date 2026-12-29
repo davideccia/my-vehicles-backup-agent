@@ -98,6 +98,7 @@ mod tests {
     fn config(key: &str) -> web::Data<Config> {
         web::Data::new(Config {
             api_key: key.to_owned(),
+            dashboard_password: String::new(),
             host: "0.0.0.0".into(),
             port: 3000,
             db_path: "test.sqlite".into(),

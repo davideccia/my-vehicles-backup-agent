@@ -1,6 +1,8 @@
 # Roadmap — Dashboard web protetta da password
 
-Stato: **pianificata, non implementata** (decisioni prese con l'utente il 2026-12-29).
+Stato: **Fasi 1–3 implementate e verificate** (2026-12-29). Restano Fase 4
+(design della pagina), Fase 5 (test completi) e Fase 6 (docs + verifica finale).
+Decisioni prese con l'utente il 2026-12-29.
 
 Obiettivo: una pagina raggiungibile dal browser, protetta da password, che mostra
 per ogni tabella del database quanti elementi ci sono.
@@ -82,6 +84,10 @@ manomesso, scaduto, password errata, password unset, valore spazzatura.
 **Done quando:** in `actix_web::test` il flusso login → cookie → conteggi
 funziona e `/dashboard/stats` senza chiave resta 401 (suite contract verde).
 
+**Fatto.** L'HTML servito è un placeholder minimale: le funzioni pure
+`login_page` / `counts_page` in `src/handlers/dashboard_ui.rs` sono il punto
+in cui la Fase 4 interviene, senza toccare la logica degli handler.
+
 ### Fase 4 — Design della pagina
 
 - **Caricare la skill `ui-ux-pro-max` prima di disegnare la pagina.**
@@ -109,6 +115,11 @@ senza dipendenze esterne, coerenti col brand.
 - La suite contract (`tests/contract.rs`) resta invariata e verde.
 
 **Done quando:** `cargo test` tutto verde.
+
+**Nota:** i casi elencati sono già coperti dai test in-file di
+`src/handlers/dashboard_ui.rs` (12) e `src/session.rs` (24), aggiunti con le
+Fasi 2–3. Alla suite contract è stato aggiunto solo il campo
+`dashboard_password` nei letterali `Config` delle macro `spawn!`.
 
 ### Fase 6 — Docs e verifica finale
 

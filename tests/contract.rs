@@ -61,6 +61,7 @@ macro_rules! spawn {
         let store: Arc<dyn Store> = Arc::new(store);
         let config = web::Data::new(Config {
             api_key: $key.to_owned(),
+            dashboard_password: String::new(),
             host: "127.0.0.1".into(),
             port: 3000,
             db_path: db.path.clone(),
@@ -82,6 +83,7 @@ macro_rules! spawn_with_host {
         let store: Arc<dyn Store> = Arc::new(store);
         let config = web::Data::new(Config {
             api_key: $key.to_owned(),
+            dashboard_password: String::new(),
             host: "127.0.0.1".into(),
             port: 3000,
             db_path: db.path.clone(),
