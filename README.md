@@ -1,8 +1,17 @@
-# my_vehicles-backup-agent
+# My Vehicles Backup Agent
 
-[![GHCR publish](https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ghcr-publish.yml/badge.svg)](https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ghcr-publish.yml)
-![Rust](https://img.shields.io/badge/rust-1.85%2B-orange)
-![actix-web](https://img.shields.io/badge/actix--web-4-blue)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/kit/symbol/backup-agent-reversed.svg">
+    <img src="brand/kit/symbol/backup-agent-ink.svg" alt="My Vehicles Backup Agent" width="120">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ghcr-publish.yml"><img src="https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ghcr-publish.yml/badge.svg" alt="GHCR publish"></a>
+  <img src="https://img.shields.io/badge/rust-1.85%2B-orange" alt="Rust 1.85+">
+  <img src="https://img.shields.io/badge/actix--web-4-blue" alt="actix-web 4">
+</p>
 
 > Single-binary backup agent for the **My Vehicles** app, written in Rust on [actix-web 4](https://actix.rs/).
 
@@ -60,13 +69,13 @@ curl -H "x-api-key: your-secret" "http://localhost:3000/dashboard/stats?version=
 
 ## API
 
-| Method | Path | Host gate | API key | Version gate |
-|---|---|---|---|---|
-| GET | `/healthcheck` | no | no | no |
-| GET | `/ping?version=6` | yes | no | yes → 409 |
-| GET | `/dashboard/stats?version=6` | yes | yes → 401 | yes |
-| POST | `/backup/{table}` | yes | yes | yes (body `version`) |
-| GET | `/backup/{table}?version=6` | yes | yes | yes |
+| Method | Path                         | Host gate | API key   | Version gate         |
+| ------ | ---------------------------- | --------- | --------- | -------------------- |
+| GET    | `/healthcheck`               | no        | no        | no                   |
+| GET    | `/ping?version=6`            | yes       | no        | yes → 409            |
+| GET    | `/dashboard/stats?version=6` | yes       | yes → 401 | yes                  |
+| POST   | `/backup/{table}`            | yes       | yes       | yes (body `version`) |
+| GET    | `/backup/{table}?version=6`  | yes       | yes       | yes                  |
 
 `{table}` is one of: `vehicles`, `vehicle_refuels`, `vehicle_service_types`,
 `vehicle_services`, `vehicle_service_reminders`.
@@ -100,13 +109,13 @@ contract suite: [tests/contract.rs](tests/contract.rs).
 
 Environment variables only — no config file:
 
-| Variable | Default | Description |
-|---|---|---|
-| `API_KEY` | *(empty)* | Shared secret for protected routes. Empty/unset → every protected route returns 401. |
-| `ALLOWED_HOST` | *(empty)* | Public URL (e.g. `https://backup.my-vehicles.com`). When set, only requests whose `Host` header matches it are accepted; direct `http://IP:PORT` access returns 403. Empty/unset disables the check; an invalid value aborts startup. |
-| `APP_HOST` | `0.0.0.0` | Bind address. Keep `0.0.0.0` in Docker; `127.0.0.1` would only be reachable from inside the container. |
-| `APP_PORT` | `3000` | Bind port. The Docker healthcheck is baked at 3000 — remap the *host* port instead (e.g. `-p 8080:3000`), or override the healthcheck in the Dockerfile. |
-| `DB_DATABASE` | `storage/database/database.sqlite` | SQLite file path, relative to the workdir (`/www` in Docker, repo root under cargo). Created automatically. |
+| Variable       | Default                            | Description                                                                                                                                                                                                                           |
+| -------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `API_KEY`      | _(empty)_                          | Shared secret for protected routes. Empty/unset → every protected route returns 401.                                                                                                                                                  |
+| `ALLOWED_HOST` | _(empty)_                          | Public URL (e.g. `https://backup.my-vehicles.com`). When set, only requests whose `Host` header matches it are accepted; direct `http://IP:PORT` access returns 403. Empty/unset disables the check; an invalid value aborts startup. |
+| `APP_HOST`     | `0.0.0.0`                          | Bind address. Keep `0.0.0.0` in Docker; `127.0.0.1` would only be reachable from inside the container.                                                                                                                                |
+| `APP_PORT`     | `3000`                             | Bind port. The Docker healthcheck is baked at 3000 — remap the _host_ port instead (e.g. `-p 8080:3000`), or override the healthcheck in the Dockerfile.                                                                              |
+| `DB_DATABASE`  | `storage/database/database.sqlite` | SQLite file path, relative to the workdir (`/www` in Docker, repo root under cargo). Created automatically.                                                                                                                           |
 
 `RUST_LOG` is honored for log filtering (default `info`); it is optional and
 not part of the contract.
@@ -123,14 +132,14 @@ per version. The container runs as non-root, has a built-in healthcheck on
 
 All configuration is env-only (full semantics in [Configuration](#configuration)):
 
-| Variable | Example | Purpose |
-|---|---|---|
-| `API_KEY` | `a-long-random-secret` | Shared secret for the `x-api-key` header. Set a real value: if empty, every protected route returns 401. |
-| `ALLOWED_HOST` | `https://backup.example.com` | Optional host gate for use behind a reverse proxy; empty disables it. |
-| `APP_HOST` | `0.0.0.0` | Bind address. Keep `0.0.0.0` in Docker so the published port is reachable. |
-| `APP_PORT` | `3000` | Bind port. The healthcheck is baked at 3000 — remap the *host* port instead of changing this. |
-| `DB_DATABASE` | `storage/database/database.sqlite` | SQLite path relative to `/www`. Keep it inside the mounted volume so data survives container replacement. |
-| `RUST_LOG` | `info` | Optional log filter (default `info`). |
+| Variable       | Example                            | Purpose                                                                                                   |
+| -------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `API_KEY`      | `a-long-random-secret`             | Shared secret for the `x-api-key` header. Set a real value: if empty, every protected route returns 401.  |
+| `ALLOWED_HOST` | `https://backup.example.com`       | Optional host gate for use behind a reverse proxy; empty disables it.                                     |
+| `APP_HOST`     | `0.0.0.0`                          | Bind address. Keep `0.0.0.0` in Docker so the published port is reachable.                                |
+| `APP_PORT`     | `3000`                             | Bind port. The healthcheck is baked at 3000 — remap the _host_ port instead of changing this.             |
+| `DB_DATABASE`  | `storage/database/database.sqlite` | SQLite path relative to `/www`. Keep it inside the mounted volume so data survives container replacement. |
+| `RUST_LOG`     | `info`                             | Optional log filter (default `info`).                                                                     |
 
 ### docker run
 
@@ -189,6 +198,19 @@ docker compose up -d
 - The data is a single SQLite file — stop the container and copy it, or use
   `sqlite3 ... ".backup"` for online backups. The bind mounts are defined
   in [compose.yml](compose.yml).
+
+## Brand
+
+The mark is the **M-tornante** of the My Vehicles app with a database badge
+(amber tile + ink cylinder): the backup of your vehicle data. Full kit — symbol,
+lockups, web/app icons and usage guidelines — lives in [`brand/`](brand/README.md).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/kit/symbol/backup-agent-reversed.svg">
+    <img src="brand/kit/symbol/backup-agent-ink.svg" alt="Backup Agent symbol" width="96">
+  </picture>
+</p>
 
 ## Development
 
