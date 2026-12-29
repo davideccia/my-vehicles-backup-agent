@@ -1,6 +1,6 @@
 # my_vehicles-backup-agent
 
-[![CI](https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ci.yml)
+[![GHCR publish](https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ghcr-publish.yml/badge.svg)](https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ghcr-publish.yml)
 ![Rust](https://img.shields.io/badge/rust-1.85%2B-orange)
 ![actix-web](https://img.shields.io/badge/actix--web-4-blue)
 
@@ -137,8 +137,12 @@ cargo clippy --all-targets --all-features --locked -- -D warnings
 cargo fmt
 ```
 
-CI (GitHub Actions) runs fmt, clippy and the full test suite on every push
-and pull request. `Cargo.lock` is committed and must stay committed.
+Release flow (GitHub Actions): a push to `main` whose head commit message is
+`chore(release): X version` makes `release-on-commit` create tag and release
+`X`, which then triggers `ghcr-publish`. That workflow gates on fmt, clippy
+and the full test suite, then builds the Docker image and pushes
+`ghcr.io/<repo>:X` and `:latest` (keeping the 3 most recent versions).
+`Cargo.lock` is committed and must stay committed.
 
 ## Documentation
 
