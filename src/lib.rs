@@ -19,15 +19,16 @@ use actix_web::{App, Error, web};
 
 use crate::config::Config;
 use crate::handlers::{backup, dashboard, ping};
-use crate::middleware::{api_key::api_key, version::schema_version};
+use crate::middleware::{allowed_host::allowed_host, api_key::api_key, version::schema_version};
 use crate::store::Store;
 
 /// Full route table (docs/01-contract.md):
-/// - `/healthcheck`: no gates.
-/// - `/ping`: version gate only (no API key).
-/// - `/dashboard/stats` + `/backup/*`: API key first, then version gate.
-///   The last `.wrap` runs first, so key-first means
-///   `.wrap(schema_version).wrap(api_key)` (Go group order).
+/// - `/healthcheck`: no gates (Docker healthcheck hits it via localhost).
+/// - `/ping`: host gate (when `ALLOWED_HOST` is set) + version gate, no API key.
+/// - `/dashboard/stats` + `/backup/*`: host gate, then API key, then version
+///   gate. The last `.wrap` runs first, so
+///   `.wrap(schema_version).wrap(api_key).wrap(allowed_host)` checks the host
+///   first, then the key (Go group order), then the version.
 ///
 /// Callers add `.wrap(Logger::default())` themselves (main.rs and the
 /// contract suite both do): Logger changes the response body type, which
@@ -54,18 +55,21 @@ pub fn configure_app(
         .service(
             web::resource("/ping")
                 .wrap(from_fn(schema_version))
+                .wrap(from_fn(allowed_host))
                 .route(web::get().to(ping::ping)),
         )
         .service(
             web::resource("/dashboard/stats")
                 .wrap(from_fn(schema_version))
                 .wrap(from_fn(api_key))
+                .wrap(from_fn(allowed_host))
                 .route(web::get().to(dashboard::stats)),
         )
         .service(
             web::scope("/backup")
                 .wrap(from_fn(schema_version))
                 .wrap(from_fn(api_key))
+                .wrap(from_fn(allowed_host))
                 .service(
                     web::resource("/vehicles")
                         .route(web::post().to(backup::post_vehicles))

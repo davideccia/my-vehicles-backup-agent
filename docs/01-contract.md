@@ -15,9 +15,13 @@ in Phase 2. Sources of truth, in order: wire contract
    trait keeps a future impl additive.
 2. **Config: env vars only** — `API_KEY` (default `""`), `APP_HOST`
    (default `0.0.0.0`), `APP_PORT` (default `3000`), `DB_DATABASE` (default
-   `storage/database/database.sqlite`). **The schema version is hardcoded in
+   `storage/database/database.sqlite`), `ALLOWED_HOST` (default `""` =
+   disabled). **The schema version is hardcoded in
    code** (`config::SCHEMA_VERSION = "6"`), never read from env — matches the
    Go `config/backup.go` and the user's explicit requirement.
+   `ALLOWED_HOST` is a full URL (e.g. `https://backup.my-vehicles.com`); its
+   host[:port] is parsed once at startup into `config::AllowedHost`. An
+   unparseable value aborts startup (never silently disables the gate).
 3. **Store behind a trait from day one** (`store::Store`, dyn-compatible via
    `async-trait`), so multi-DB later is additive.
 4. **Logging:** `tracing` + `tracing-subscriber` (env-filter, default `info`)
@@ -31,32 +35,37 @@ in Phase 2. Sources of truth, in order: wire contract
 
 ## Route table (unprefixed, bind `0.0.0.0:3000` by default)
 
-| Method | Path | API key | Version gate | Handler |
-|---|---|---|---|---|
-| GET | `/healthcheck` | no | no | `handlers::ping::healthcheck` |
-| GET | `/ping` | no | yes (query) | `handlers::ping::ping` |
-| GET | `/dashboard/stats` | yes | yes (query) | `handlers::dashboard::stats` |
-| POST | `/backup/vehicles` | yes | yes (body) | `handlers::backup::post_vehicles` |
-| GET | `/backup/vehicles` | yes | yes (query) | `handlers::backup::get_vehicles` |
-| POST | `/backup/vehicle_refuels` | yes | yes (body) | `post_vehicle_refuels` |
-| GET | `/backup/vehicle_refuels` | yes | yes (query) | `get_vehicle_refuels` |
-| POST | `/backup/vehicle_service_types` | yes | yes (body) | `post_vehicle_service_types` |
-| GET | `/backup/vehicle_service_types` | yes | yes (query) | `get_vehicle_service_types` |
-| POST | `/backup/vehicle_services` | yes | yes (body) | `post_vehicle_services` |
-| GET | `/backup/vehicle_services` | yes | yes (query) | `get_vehicle_services` |
-| POST | `/backup/vehicle_service_reminders` | yes | yes (body) | `post_vehicle_service_reminders` |
-| GET | `/backup/vehicle_service_reminders` | yes | yes (query) | `get_vehicle_service_reminders` |
+"Host gate" = the `ALLOWED_HOST` check (only when that env var is set; it is
+disabled by default). `/healthcheck` is always exempt so the Docker
+healthcheck (which hits `localhost:3000`) keeps working.
+
+| Method | Path | Host gate | API key | Version gate | Handler |
+|---|---|---|---|---|---|
+| GET | `/healthcheck` | no | no | no | `handlers::ping::healthcheck` |
+| GET | `/ping` | yes | no | yes (query) | `handlers::ping::ping` |
+| GET | `/dashboard/stats` | yes | yes | yes (query) | `handlers::dashboard::stats` |
+| POST | `/backup/vehicles` | yes | yes | yes (body) | `handlers::backup::post_vehicles` |
+| GET | `/backup/vehicles` | yes | yes | yes (query) | `handlers::backup::get_vehicles` |
+| POST | `/backup/vehicle_refuels` | yes | yes | yes (body) | `post_vehicle_refuels` |
+| GET | `/backup/vehicle_refuels` | yes | yes | yes (query) | `get_vehicle_refuels` |
+| POST | `/backup/vehicle_service_types` | yes | yes | yes (body) | `post_vehicle_service_types` |
+| GET | `/backup/vehicle_service_types` | yes | yes | yes (query) | `get_vehicle_service_types` |
+| POST | `/backup/vehicle_services` | yes | yes | yes (body) | `post_vehicle_services` |
+| GET | `/backup/vehicle_services` | yes | yes | yes (query) | `get_vehicle_services` |
+| POST | `/backup/vehicle_service_reminders` | yes | yes | yes (body) | `post_vehicle_service_reminders` |
+| GET | `/backup/vehicle_service_reminders` | yes | yes | yes (query) | `get_vehicle_service_reminders` |
 
 Middleware wiring (Phase 2, **implemented in `src/lib.rs::configure_app`**,
 shared by `main.rs` and `tests/contract.rs`): `/healthcheck` registered bare;
-`/ping` a `web::resource` wrapped with `from_fn(schema_version)` only;
-`/dashboard/stats` a wrapped `web::resource` and `/backup/*` a wrapped
-`web::scope("/backup")`, both with `.wrap(from_fn(schema_version))
-.wrap(from_fn(api_key))` — the last `.wrap` runs first, so the key is checked
-before the version (Go group order). `Logger::default()` is applied by the
-callers, not inside `configure_app` (it changes the response body type).
-`web::PayloadConfig::new(usize::MAX)`: Go reads the body without a size limit
-(actix's 256 KB default would reject real backups).
+`/ping` a `web::resource` wrapped with `.wrap(from_fn(schema_version))
+.wrap(from_fn(allowed_host))`; `/dashboard/stats` a wrapped `web::resource`
+and `/backup/*` a wrapped `web::scope("/backup")`, both with
+`.wrap(from_fn(schema_version)).wrap(from_fn(api_key))
+.wrap(from_fn(allowed_host))` — the last `.wrap` runs first, so the order is
+host → key → version (Go group order for key/version). `Logger::default()` is
+applied by the callers, not inside `configure_app` (it changes the response
+body type). `web::PayloadConfig::new(usize::MAX)`: Go reads the body without a
+size limit (actix's 256 KB default would reject real backups).
 
 ## Exact response bodies
 
@@ -87,6 +96,7 @@ callers, not inside `configure_app` (it changes the response body type).
 | 400 | `{"error":"data[{i}]: \"{name}\" must be one of [PETROL DIESEL]"` | enum mismatch (Go `%v`: space-separated, brackets; `[LITERS]` for fuel_unit) |
 | 400 | `{"error":"duplicate id \"{id}\" in payload"}` | duplicate id |
 | 401 | `{"error":"unauthorized"}` | missing/wrong `x-api-key`, **or server key unset** |
+| 403 | `{"error":"forbidden"}` | `ALLOWED_HOST` set and the request `Host` header does not match it (checked before the API key) |
 | 409 | `{"error":"version_mismatch","expected":"6","received":"<x>"}` | version mismatch; `received` = `""` when absent/unparseable |
 | 500 | `{"error":"internal_error"}` | store failure (real error logged, never leaked) |
 
@@ -142,6 +152,7 @@ pub enum ApiError {
     BadRequest(String),                                  // 400 {"error": msg}
     InvalidBody,                                         // 400 invalid_body
     Unauthorized,                                        // 401 unauthorized
+    Forbidden,                                           // 403 forbidden (ALLOWED_HOST mismatch)
     VersionMismatch { expected: String, received: String }, // 409
     Internal(BoxError),                                  // 500 internal_error (logged)
 }
@@ -153,8 +164,19 @@ impl From<StoreError> for ApiError { /* → Internal */ }
 
 ```rust
 pub const SCHEMA_VERSION: &str = "6";   // hardcoded, never from env
-pub struct Config { pub api_key: String, pub host: String, pub port: u16, pub db_path: String }
+pub struct Config {
+    pub api_key: String, pub host: String, pub port: u16, pub db_path: String,
+    pub allowed_host: Option<AllowedHost>,   // None = ALLOWED_HOST unset/empty
+}
 impl Config { pub fn from_env() -> Self; pub fn bind_addr(&self) -> String; }
+
+// Parsed from ALLOWED_HOST (full URL). host is lowercased; port is the
+// explicit port or the scheme default (https→443, http→80).
+pub struct AllowedHost { /* host: String, port: u16 */ }
+impl AllowedHost {
+    pub fn parse(value: &str) -> Option<Self>;   // None = invalid URL
+    pub fn matches(&self, host_header: &str) -> bool;
+}
 ```
 
 ### `src/store/mod.rs` (shared trait, frozen; Agent A implements)
@@ -220,10 +242,12 @@ Specs already populated in the skeleton (mirror `backup_specs.go`).
 ### `src/middleware/` (Agent C owns; signatures frozen)
 
 ```rust
-// api_key.rs / version.rs — use with actix_web::middleware::from_fn
+// api_key.rs / version.rs / allowed_host.rs — use with actix_web::middleware::from_fn
 pub async fn api_key(req: ServiceRequest, next: Next<BoxBody>)
     -> Result<ServiceResponse<BoxBody>, actix_web::Error>;
 pub async fn schema_version(req: ServiceRequest, next: Next<BoxBody>)
+    -> Result<ServiceResponse<BoxBody>, actix_web::Error>;
+pub async fn allowed_host(req: ServiceRequest, next: Next<BoxBody>)
     -> Result<ServiceResponse<BoxBody>, actix_web::Error>;
 ```
 
@@ -231,6 +255,11 @@ Config via `req.app_data::<web::Data<Config>>()`. Version gate: GET query /
 POST body-peek (buffer payload once, restore with `req.set_payload`);
 expected = `config::SCHEMA_VERSION`. Key gate: `subtle::ConstantTimeCompare`
 equivalent (`subtle::ConstantTimeEq` on bytes); unset key → always 401.
+Host gate: when `config.allowed_host` is `Some`, the request `Host` header
+must match (case-insensitive host; explicit port must equal the configured
+port, a bare host matches only port 80/443); mismatch/absent/non-UTF-8 → 403.
+`None` (unset/empty `ALLOWED_HOST`) disables the gate. The `Host` header is
+client-controlled — defense in depth, not authentication.
 
 ### `src/handlers/` (C: ping.rs; D: backup.rs, dashboard.rs; signatures frozen)
 
@@ -291,3 +320,20 @@ follow the `rust-best-practices` skill); unit-test own code; `cargo check` /
 - Contract suite: 36 tests in `tests/contract.rs` (13 Go feature-test
   replicas + §1.5/§1.6 sequences + parity corners), one real temp SQLite per
   test, removed on drop. Total: 223 tests green.
+
+## Post-contract addition: `ALLOWED_HOST` host gate (2026-12-29)
+
+Added after the Phase 0 freeze at the user's request (an extra security
+layer, not part of the Go parity contract). Summary:
+
+- New env var `ALLOWED_HOST` (full URL, e.g. `https://backup.my-vehicles.com`).
+  Unset/empty disables the check; an invalid value aborts startup.
+- New middleware `middleware::allowed_host` compares the request `Host`
+  header against the configured host[:port]. Runs **before** the API key on
+  `/ping`, `/dashboard/stats` and `/backup/*`; `/healthcheck` stays exempt.
+- New error `ApiError::Forbidden` → 403 `{"error":"forbidden"}`.
+- The `Host` header carries no scheme and is client-controlled: this blocks
+  casual direct-IP access behind a reverse proxy but is **not**
+  authentication (the API key remains the gate) and does not enforce TLS.
+- Tests: `config` parse/match unit tests, `allowed_host` middleware unit
+  tests, and 8 contract tests (`host_gate_*`). Total: 256 tests green.

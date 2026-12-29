@@ -59,6 +59,7 @@ mod tests {
             host: "0.0.0.0".into(),
             port: 3000,
             db_path: "test.sqlite".into(),
+            allowed_host: None,
         })
     }
 

@@ -21,6 +21,11 @@ pub enum ApiError {
     /// server key is unset (Go parity: unset key rejects everything).
     #[error("unauthorized")]
     Unauthorized,
+    /// 403 `{"error":"forbidden"}` — the request's `Host` header does not
+    /// match `ALLOWED_HOST` (direct IP:port access when a public URL is
+    /// configured).
+    #[error("forbidden")]
+    Forbidden,
     /// 409 `{"error":"version_mismatch","expected":"6","received":"<x>"}`.
     /// `received` is the empty string when absent/unparseable.
     #[error("version mismatch: expected {expected}, received {received}")]
@@ -36,6 +41,7 @@ impl ResponseError for ApiError {
         match self {
             Self::BadRequest(_) | Self::InvalidBody => StatusCode::BAD_REQUEST,
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
+            Self::Forbidden => StatusCode::FORBIDDEN,
             Self::VersionMismatch { .. } => StatusCode::CONFLICT,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -49,6 +55,7 @@ impl ResponseError for ApiError {
             Self::BadRequest(msg) => json!({ "error": msg }),
             Self::InvalidBody => json!({ "error": "invalid_body" }),
             Self::Unauthorized => json!({ "error": "unauthorized" }),
+            Self::Forbidden => json!({ "error": "forbidden" }),
             Self::VersionMismatch { expected, received } => json!({
                 "error": "version_mismatch",
                 "expected": expected,

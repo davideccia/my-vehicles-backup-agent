@@ -14,9 +14,9 @@ Key facts that shape the packaging:
   migration files, no separate migrate command or entrypoint step.
 - **The DB parent directory is created automatically** if missing (an
   improvement over Go, whose sqlite driver required it to exist).
-- **Config is env-only**: `API_KEY`, `APP_HOST`, `APP_PORT`, `DB_DATABASE`.
-  The schema version `"6"` is hardcoded in the binary (`config::SCHEMA_VERSION`)
-  and is deliberately **not** configurable via env.
+- **Config is env-only**: `API_KEY`, `ALLOWED_HOST`, `APP_HOST`, `APP_PORT`,
+  `DB_DATABASE`. The schema version `"6"` is hardcoded in the binary
+  (`config::SCHEMA_VERSION`) and is deliberately **not** configurable via env.
 
 ## Prerequisites
 
@@ -73,6 +73,7 @@ agent is SQLite-only in v1.
 | Variable | Default | Meaning |
 |---|---|---|
 | `API_KEY` | `""` (unset) | Shared secret for the `x-api-key` header. Empty/unset → **every protected route 401** (fail closed, Go parity). `/ping` and `/healthcheck` are exempt. |
+| `ALLOWED_HOST` | `""` (unset) | Public URL the agent is reached through (e.g. `https://backup.my-vehicles.com`). When set, only requests whose `Host` header matches its host[:port] are accepted; direct `http://IP:PORT` access → **403**. Empty/unset disables the check. `/healthcheck` is always exempt. An invalid value aborts startup. |
 | `APP_HOST` | `0.0.0.0` | Bind address. `0.0.0.0` = reachable from the LAN; `127.0.0.1` = local only (inside a container: unreachable from outside — keep `0.0.0.0` in Docker). |
 | `APP_PORT` | `3000` | Bind port. See the [healthcheck caveat](#healthcheck) before changing it. |
 | `DB_DATABASE` | `storage/database/database.sqlite` | SQLite file path, **relative to the workdir** (`/www` in Docker, repo root under cargo). Parent dir auto-created; migrations run at startup. |
@@ -142,6 +143,14 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 \
   put a TLS-terminating reverse proxy in front (out of scope for v1).
 - **Fail-closed auth:** unset/empty `API_KEY` rejects every protected route
   with 401; the key comparison is constant-time.
+- **Optional host gate (`ALLOWED_HOST`):** behind a TLS-terminating reverse
+  proxy, set `ALLOWED_HOST=https://backup.my-vehicles.com` so requests
+  addressed to the raw `http://IP:PORT` are rejected with 403 (checked before
+  the API key; `/healthcheck` stays open for the Docker healthcheck). The
+  `Host` header is client-controlled and carries no scheme, so this is
+  **defense in depth, not authentication** — it does not replace the API key
+  or enforce TLS. Leave it unset for LAN/dev use where the app calls
+  `http://IP:3000` directly.
 - **Non-root runtime:** the server runs as `appuser` (uid 1001); root is used
   only for the bind-mount `chown` in the entrypoint.
 - **No secrets in the image:** config arrives via `--env-file` / `env_file`.

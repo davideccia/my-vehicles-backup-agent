@@ -47,6 +47,7 @@ Environment variables only — no config file:
 | Variable | Default | Description |
 |---|---|---|
 | `API_KEY` | *(empty)* | Shared secret for protected routes. Empty/unset → every protected route returns 401. |
+| `ALLOWED_HOST` | *(empty)* | Public URL (e.g. `https://backup.my-vehicles.com`). When set, only requests whose `Host` header matches it are accepted; direct `http://IP:PORT` access returns 403. Empty/unset disables the check. `/healthcheck` is always exempt. |
 | `APP_HOST` | `0.0.0.0` | Bind address. |
 | `APP_PORT` | `3000` | Bind port. |
 | `DB_DATABASE` | `storage/database/database.sqlite` | SQLite file path (created automatically). |

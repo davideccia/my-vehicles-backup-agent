@@ -65,6 +65,30 @@ macro_rules! spawn {
             host: "127.0.0.1".into(),
             port: 3000,
             db_path: db.path.clone(),
+            allowed_host: None,
+        });
+        let app = test::init_service(
+            configure_app(config, web::Data::new(store)).wrap(Logger::default()),
+        )
+        .await;
+        (db, app)
+    }};
+}
+
+/// Like `spawn!` but with `ALLOWED_HOST` set, to exercise the host gate.
+macro_rules! spawn_with_host {
+    ($key:expr, $allowed:expr) => {{
+        let db = TempDb::new();
+        let store = SqliteStore::connect(&db.path).await.unwrap();
+        let store: Arc<dyn Store> = Arc::new(store);
+        let config = web::Data::new(Config {
+            api_key: $key.to_owned(),
+            host: "127.0.0.1".into(),
+            port: 3000,
+            db_path: db.path.clone(),
+            allowed_host: Some(
+                my_vehicles_backup_agent::config::AllowedHost::parse($allowed).unwrap(),
+            ),
         });
         let app = test::init_service(
             configure_app(config, web::Data::new(store)).wrap(Logger::default()),
@@ -991,4 +1015,108 @@ async fn stats_after_wipe_returns_zeros() {
             }
         })
     );
+}
+
+// ---- ALLOWED_HOST gate (Host header) ----
+
+const ALLOWED: &str = "https://backup.my-vehicles.com";
+const ALLOWED_HOST_HEADER: &str = "backup.my-vehicles.com";
+const IP_HOST_HEADER: &str = "192.168.1.50:3000";
+
+#[actix_web::test]
+async fn host_gate_accepts_matching_host_on_backup() {
+    let (_db, app) = spawn_with_host!(KEY, ALLOWED);
+    let req = post_req(
+        "/backup/vehicles",
+        Some(KEY),
+        &envelope(vec![vehicle("v1", "AA111AA")]),
+    )
+    .insert_header(("Host", ALLOWED_HOST_HEADER))
+    .to_request();
+    let res = test::call_service(&app, req).await;
+    let body = expect_json(res, StatusCode::CREATED).await;
+    assert_eq!(body, json!({ "upserted_count": 1, "deleted_count": 0 }));
+}
+
+#[actix_web::test]
+async fn host_gate_rejects_direct_ip_on_backup() {
+    let (_db, app) = spawn_with_host!(KEY, ALLOWED);
+    let req = post_req(
+        "/backup/vehicles",
+        Some(KEY),
+        &envelope(vec![vehicle("v1", "AA111AA")]),
+    )
+    .insert_header(("Host", IP_HOST_HEADER))
+    .to_request();
+    let res = test::call_service(&app, req).await;
+    expect_error(res, StatusCode::FORBIDDEN, "forbidden").await;
+}
+
+#[actix_web::test]
+async fn host_gate_runs_before_api_key() {
+    let (_db, app) = spawn_with_host!(KEY, ALLOWED);
+    // Wrong host AND wrong key: the host gate must answer 403, not 401.
+    let req = post_req("/backup/vehicles", Some("wrong"), &envelope(vec![]))
+        .insert_header(("Host", IP_HOST_HEADER))
+        .to_request();
+    let res = test::call_service(&app, req).await;
+    expect_error(res, StatusCode::FORBIDDEN, "forbidden").await;
+}
+
+#[actix_web::test]
+async fn host_gate_rejects_missing_host_header() {
+    let (_db, app) = spawn_with_host!(KEY, ALLOWED);
+    let req = get_req("/dashboard/stats?version=6", Some(KEY)).to_request();
+    let res = test::call_service(&app, req).await;
+    expect_error(res, StatusCode::FORBIDDEN, "forbidden").await;
+}
+
+#[actix_web::test]
+async fn host_gate_accepts_matching_host_on_stats() {
+    let (_db, app) = spawn_with_host!(KEY, ALLOWED);
+    let req = get_req("/dashboard/stats?version=6", Some(KEY))
+        .insert_header(("Host", ALLOWED_HOST_HEADER))
+        .to_request();
+    let res = test::call_service(&app, req).await;
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+#[actix_web::test]
+async fn host_gate_leaves_healthcheck_open_for_ip() {
+    let (_db, app) = spawn_with_host!(KEY, ALLOWED);
+    // Docker's healthcheck hits /healthcheck via localhost — never gated.
+    let req = get_req("/healthcheck", None)
+        .insert_header(("Host", IP_HOST_HEADER))
+        .to_request();
+    let res = test::call_service(&app, req).await;
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+#[actix_web::test]
+async fn host_gate_gates_ping() {
+    let (_db, app) = spawn_with_host!(KEY, ALLOWED);
+    let ok = get_req("/ping?version=6", None)
+        .insert_header(("Host", ALLOWED_HOST_HEADER))
+        .to_request();
+    assert_eq!(test::call_service(&app, ok).await.status(), StatusCode::OK);
+
+    let ip = get_req("/ping?version=6", None)
+        .insert_header(("Host", IP_HOST_HEADER))
+        .to_request();
+    let res = test::call_service(&app, ip).await;
+    expect_error(res, StatusCode::FORBIDDEN, "forbidden").await;
+}
+
+#[actix_web::test]
+async fn host_gate_disabled_when_unset_accepts_ip() {
+    let (_db, app) = spawn!(KEY);
+    let req = post_req(
+        "/backup/vehicles",
+        Some(KEY),
+        &envelope(vec![vehicle("v1", "AA111AA")]),
+    )
+    .insert_header(("Host", IP_HOST_HEADER))
+    .to_request();
+    let res = test::call_service(&app, req).await;
+    assert_eq!(res.status(), StatusCode::CREATED);
 }
