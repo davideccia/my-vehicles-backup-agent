@@ -1,44 +1,102 @@
 # my_vehicles-backup-agent
 
-A small, single-binary backup agent for the **My Vehicles** app, rewritten in
-**Rust** on [actix-web 4](https://actix.rs/). It is a behavior-compatible
-replacement for the original Go/Goravel agent and speaks the same wire
-contract as the Flutter app (`~/www/my_vehicles`) and the Kotlin app before
-it: same routes, same JSON shapes, same status codes.
+[![CI](https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/davideccia/my-vehicles-backup-agent/actions/workflows/ci.yml)
+![Rust](https://img.shields.io/badge/rust-1.85%2B-orange)
+![actix-web](https://img.shields.io/badge/actix--web-4-blue)
 
-Data lives in a single **SQLite** file. The file and its parent directory are
-created automatically at startup, and migrations are embedded in the binary
-and run automatically — there is no manual setup step.
+> Single-binary backup agent for the **My Vehicles** app, written in Rust on [actix-web 4](https://actix.rs/).
+
+A behavior-compatible replacement for the original Go/Goravel agent: same
+routes, same JSON shapes, same status codes as the wire contract spoken by the
+Flutter app (`~/www/my_vehicles`) and the Kotlin app before it. Backup JSON
+produced by either client restores unchanged, and data written by this agent
+is readable by the original Go agent's clients.
+
+## Features
+
+- **Zero-setup storage** — a single SQLite file, created at startup together
+  with its parent directory; migrations are embedded in the binary and run
+  automatically. No manual setup step.
+- **Full-table mirror sync** — each POST replaces the table's contents in one
+  transaction (an empty `data` list wipes it).
+- **Strict validation** — unknown keys/fields, missing required fields, enum
+  mismatches, duplicate ids and JSON type errors are all rejected with `400`.
+- **Fail-closed auth** — constant-time `x-api-key` comparison; an unset server
+  key rejects every protected route. Optional `ALLOWED_HOST` gate blocks
+  direct `IP:PORT` access behind a reverse proxy.
+- **One static binary** — musl build, ~10 MB Alpine runtime image, non-root,
+  Docker healthcheck included.
+
+## Quick start
+
+With Docker Compose (recommended):
+
+```bash
+cp .env.example .env   # then set a real API_KEY
+docker compose up -d --build
+```
+
+Or from source (requires Rust ≥ 1.85, edition 2024):
+
+```bash
+API_KEY=your-secret cargo run
+```
+
+The server listens on `0.0.0.0:3000` by default. Try it:
+
+```bash
+curl http://localhost:3000/healthcheck
+# {"status":"ok"}
+
+curl "http://localhost:3000/ping?version=6"
+# {"status":"ok","schema_version":"6","timestamp":"2026-12-29T10:00:00.000Z"}
+
+curl -H "x-api-key: your-secret" "http://localhost:3000/dashboard/stats?version=6"
+# {"data":{"vehicles":0,"refuels":0,"services":0,"service_types":0,"service_reminders":0}}
+```
+
+> [!NOTE]
+> The binary does **not** auto-load `.env` files — export the variables or use
+> `set -a; . ./.env; set +a` when running via cargo. Docker Compose reads
+> `.env` through `env_file`.
 
 ## API
 
-| Method | Path | API key | Version gate |
-|---|---|---|---|
-| GET | `/healthcheck` | no | no |
-| GET | `/ping?version=6` | no | yes → 409 |
-| GET | `/dashboard/stats?version=6` | yes → 401 | yes |
-| POST | `/backup/{table}` | yes | yes (body `version`) |
-| GET | `/backup/{table}?version=6` | yes | yes |
+| Method | Path | Host gate | API key | Version gate |
+|---|---|---|---|---|
+| GET | `/healthcheck` | no | no | no |
+| GET | `/ping?version=6` | yes | no | yes → 409 |
+| GET | `/dashboard/stats?version=6` | yes | yes → 401 | yes |
+| POST | `/backup/{table}` | yes | yes | yes (body `version`) |
+| GET | `/backup/{table}?version=6` | yes | yes | yes |
 
 `{table}` is one of: `vehicles`, `vehicle_refuels`, `vehicle_service_types`,
 `vehicle_services`, `vehicle_service_reminders`.
 
 Key semantics:
 
-- **JSON snake_case everywhere**; dates are **epoch-day integers**.
+- **JSON snake_case everywhere**; dates are **epoch-day integers**. Optional
+  fields accept omitted or `null` on input; GET output emits `null`.
 - **API key** via the `x-api-key` header, compared in constant time. A
-  missing/wrong key — or an unset server key — returns `401` on every
-  protected route.
+  missing/wrong key — or an unset server key — returns
+  `401 {"error":"unauthorized"}` on every protected route.
 - **Version gate:** GET reads `?version=`, POST reads the body's `version`
   field. A mismatch returns
   `409 {"error":"version_mismatch","expected":"6","received":"<x>"}`.
-- **POST is a full-table mirror** in one transaction: the payload rows
-  replace the table's contents (an empty `data` list wipes it). Success is
-  `201 {"upserted_count":N,"deleted_count":M}`.
-- **Strict validation → 400**: unknown keys/fields, missing required fields,
-  enum mismatches, duplicate ids, and JSON type errors are all rejected.
+- **Host gate:** when `ALLOWED_HOST` is set, requests whose `Host` header
+  doesn't match it return `403 {"error":"forbidden"}` (checked before the API
+  key; `/healthcheck` is always exempt).
+- **POST** responds `201 {"upserted_count":N,"deleted_count":M}`;
+  **GET** responds `200 {"version":"6","data":[rows]}`.
 - Internal failures return `500 {"error":"internal_error"}`; the real error
   is logged, never leaked.
+
+> [!NOTE]
+> The schema version is fixed at **`"6"`** — hardcoded in the binary, never
+> read from the environment. Clients must send `version=6` or receive `409`.
+
+Exact response/error bodies and parity corner cases:
+[docs/01-contract.md](docs/01-contract.md).
 
 ## Configuration
 
@@ -47,44 +105,29 @@ Environment variables only — no config file:
 | Variable | Default | Description |
 |---|---|---|
 | `API_KEY` | *(empty)* | Shared secret for protected routes. Empty/unset → every protected route returns 401. |
-| `ALLOWED_HOST` | *(empty)* | Public URL (e.g. `https://backup.my-vehicles.com`). When set, only requests whose `Host` header matches it are accepted; direct `http://IP:PORT` access returns 403. Empty/unset disables the check. `/healthcheck` is always exempt. |
-| `APP_HOST` | `0.0.0.0` | Bind address. |
-| `APP_PORT` | `3000` | Bind port. |
-| `DB_DATABASE` | `storage/database/database.sqlite` | SQLite file path (created automatically). |
+| `ALLOWED_HOST` | *(empty)* | Public URL (e.g. `https://backup.my-vehicles.com`). When set, only requests whose `Host` header matches it are accepted; direct `http://IP:PORT` access returns 403. Empty/unset disables the check; an invalid value aborts startup. |
+| `APP_HOST` | `0.0.0.0` | Bind address. Keep `0.0.0.0` in Docker; `127.0.0.1` would only be reachable from inside the container. |
+| `APP_PORT` | `3000` | Bind port. The Docker healthcheck is baked at 3000 — remap the *host* port instead (e.g. `-p 8080:3000`), or override the healthcheck (see [deployment docs](docs/02-deployment.md#healthcheck)). |
+| `DB_DATABASE` | `storage/database/database.sqlite` | SQLite file path, relative to the workdir (`/www` in Docker, repo root under cargo). Created automatically. |
 
-The schema version is **hardcoded to `"6"`** in the code — it is never read
-from the environment.
+`RUST_LOG` is honored for log filtering (default `info`); it is optional and
+not part of the contract.
 
-## Running
+## Security
 
-Requires Rust ≥ 1.85 (edition 2024).
+> [!WARNING]
+> v1 serves **plain HTTP — no TLS**. The API key and all backup data travel in
+> cleartext. Run the agent only on a trusted LAN (e.g. home network,
+> phone ↔ desktop). For remote access, put a TLS-terminating reverse proxy in
+> front and set `ALLOWED_HOST`.
 
-```bash
-API_KEY=your-secret cargo run
-```
-
-The server listens on `0.0.0.0:3000` by default.
-
-### Docker
-
-```bash
-docker build -t my_vehicles-backup-agent .
-docker run -p 3000:3000 --env-file .env \
-  -v "$PWD/data/sqlite:/www/storage/database" \
-  my_vehicles-backup-agent
-```
-
-Or with Compose:
-
-```bash
-cp .env.example .env   # then set API_KEY
-docker compose up
-```
-
-The container workdir is `/www` (Go parity), so the default `DB_DATABASE`
-resolves to the bind-mount target. See
-[docs/02-deployment.md](docs/02-deployment.md) for the authoritative deployment
-details.
+- `ALLOWED_HOST` is **defense in depth, not authentication**: the `Host`
+  header is client-controlled. The API key remains the real gate.
+- The container runs as a non-root user; root is used only to fix bind-mount
+  ownership in the entrypoint. No secrets are baked into the image.
+- The data is a single SQLite file — stop the container and copy it, or use
+  `sqlite3 ... ".backup"` for online backups. See
+  [deployment docs](docs/02-deployment.md#volumes--persistence).
 
 ## Development
 
@@ -94,15 +137,8 @@ cargo clippy --all-targets --all-features --locked -- -D warnings
 cargo fmt
 ```
 
-CI (GitHub Actions) runs fmt, clippy, and the full test suite on every push
+CI (GitHub Actions) runs fmt, clippy and the full test suite on every push
 and pull request. `Cargo.lock` is committed and must stay committed.
-
-## Compatibility
-
-The schema version is fixed at **`"6"`**: clients must send `version=6`
-(query parameter on GET, body field on POST) or they receive `409`. Backup
-JSON produced by the Kotlin/Flutter clients restores unchanged, and data
-written by this agent is readable by the original Go agent's clients.
 
 ## Documentation
 
