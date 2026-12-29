@@ -5,6 +5,10 @@ Stato: **pianificata, non implementata** (decisioni prese con l'utente il 2026-1
 Obiettivo: una pagina raggiungibile dal browser, protetta da password, che mostra
 per ogni tabella del database quanti elementi ci sono.
 
+> **Regola ferrea — dashboard spenta senza password:** se `DASHBOARD_PASSWORD`
+> è vuota o non impostata, la dashboard **non è attiva**: tutte e tre le route
+> rispondono 404, niente form login e niente conteggi. Mai fail open.
+
 ## Decisioni già prese
 
 - **HTML server-rendered**, generato dall'agent actix-web. Valutata e scartata
@@ -98,7 +102,7 @@ senza dipendenze esterne, coerenti col brand.
 ### Fase 5 — Test completi
 
 - Unit (mock `MockStore`/`Counts` già in `src/handlers/backup.rs`):
-  password unset → 404 sulle 3 route; login errato → 401 senza cookie;
+  password unset o vuota → 404 sulle 3 route; login errato → 401 senza cookie;
   cookie valido → pagina con i conteggi del mock; cookie invalido → form login;
   logout → cookie azzerato; errore store → 500; `/dashboard/stats` ancora
   protetto da chiave (convivenza scope/resource).
@@ -129,4 +133,5 @@ senza dipendenze esterne, coerenti col brand.
 Con `DASHBOARD_PASSWORD` impostata: dal browser si apre `/dashboard`, si inserisce
 la password, si vedono i conteggi delle 5 tabelle, il logout torna al form.
 Con password errata si resta sul form con errore. Con `DASHBOARD_PASSWORD` unset
-le route rispondono 404. L'API di backup esistente si comporta esattamente come prima.
+**o vuota** la dashboard non è attiva: le route rispondono 404. L'API di backup
+esistente si comporta esattamente come prima.
