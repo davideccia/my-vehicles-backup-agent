@@ -4,67 +4,89 @@ Instructional context for AI agents working in this repository.
 
 ## Project Overview
 
-`my_vehicles-backup-agent` is an early-stage Rust web service built on **actix-web 4** (edition 2024). Based on the name, it is intended to become a backup agent for a "my vehicles" application, but no backup/domain logic exists yet — the code is currently the actix-web starter example.
+`my_vehicles-backup-agent` is the self-hosted backup server of the **My Vehicles**
+Flutter app: a single Rust binary on **actix-web 4** (edition 2024, Rust 1.85+) that
+mirrors the app's five tables into one SQLite file (sqlx 0.8). It speaks a frozen wire
+contract with the app; the README's API section and `tests/contract.rs` are its
+reference.
 
-- **Language:** Rust, edition 2024 (requires a recent stable toolchain, Rust 1.85+)
-- **Framework:** actix-web 4 (resolved to 4.25.0 in `Cargo.lock`)
-- **Crate type:** binary (`src/main.rs`), no library target, no tests yet
-- **Dependencies:** only `actix-web = "4"` so far
-
-### Current state (important)
-
-`src/main.rs` is a single line containing three handlers from the actix-web getting-started example:
-
-- `GET /` → `hello()` — returns "Hello world!"
-- `POST /echo` → `echo()` — echoes the request body
-- `manual_hello()` — unregistered handler returning "Hey there!"
-
-**The crate does not compile:** there is no `main` function (`error[E0601]`, verified with `cargo check`), and `App`, `HttpServer`, `web` are imported but unused. The first real task is wiring up an `#[actix_web::main] async fn main()` with `HttpServer::new(|| App::new().service(hello).service(echo)...)`, registering `manual_hello` via `.route("/hey", web::get().to(manual_hello))` or removing it.
+- **Wire schema version: `"7"`** (`src/config.rs` `SCHEMA_VERSION`, hardcoded, never
+  from env). Any other version → 409 `version_mismatch`; there is no compatibility
+  with `"6"`. Changing it is a breaking change that app and server ship together.
+- **Tables:** `vehicles`, `vehicle_refuels`, `vehicle_service_types`,
+  `vehicle_services`, `vehicle_service_reminders`. Each POST `/backup/{table}`
+  replaces the whole table in one transaction; GET returns it all.
+- **Reminder cadence (schema 7):** `every` (km), `interval_value` + `interval_unit`
+  (`DAYS`/`MONTHS`/`YEARS`) and `created_at` (epoch-day) are all nullable. A row needs
+  `every` and/or the interval pair, and the pair is both set or both null. In v6
+  `every` was always km (the "km or days" comment in migration 000005 is wrong).
+  The server checks shape only (types, enums, cross-field rules); value ranges are
+  the app's job.
 
 ## Repository Layout
 
 ```
-├── Cargo.toml                  # package manifest (actix-web 4, edition 2024)
-├── Cargo.lock                  # committed lockfile — keep it committed (binary crate)
-├── src/main.rs                 # all application code (currently one line, no main fn)
-├── .gitignore                  # ignores /target only
-├── skills-lock.json            # lockfile for installed agent skills
-├── .agents/skills/actix-web/   # project skill: actix-web guidance (SKILL.md + advanced.md)
-└── .claude/skills/             # Claude-compatible skills directory
+src/
+├── main.rs, lib.rs        # entry point; `configure_app` wires routes + middleware
+├── config.rs              # env config + SCHEMA_VERSION
+├── models.rs              # serde row models (snake_case, epoch-day ints, Option = nullable)
+├── error.rs               # ApiError → exact status + JSON body
+├── handlers/              # backup (POST/GET per table), ping/healthcheck, dashboard (+ HTML UI)
+├── middleware/            # allowed_host → api_key → schema_version gates
+├── session.rs             # signed dashboard session cookie
+├── validation/            # envelope decode, per-table specs (fields + row_check), fixtures
+└── store/                 # `Store` trait, SQLite impl, migrations/ (embedded via sqlx::migrate!)
+tests/contract.rs          # end-to-end wire contract suite over a real temp SQLite DB
+build.rs                   # rerun-if-changed on src/store/migrations
+Dockerfile, compose.yml    # static musl binary on Alpine; DB bind-mounted
+.github/workflows/         # release-on-commit + ghcr-publish (fmt/clippy/test gate)
 ```
-
-No README, CI configuration, Makefile, or test suite exists yet.
 
 ## Building and Running
 
-Standard Cargo commands (no custom scripts or aliases are defined):
-
 ```bash
-cargo build            # debug build (currently fails: missing main function)
-cargo run              # build + run the server (once main exists)
-cargo check            # fast type/borrow check — use this after edits
-cargo test             # no tests exist yet; add them as logic is introduced
-cargo clippy           # lint (recommended before committing)
-cargo fmt              # format (recommended before committing)
+cargo run                                                   # needs API_KEY etc. exported; .env is not auto-loaded
+cargo test --locked                                         # unit + contract tests
+cargo clippy --all-targets --all-features --locked -- -D warnings
+cargo fmt --all -- --check
+docker compose up -d --build
 ```
 
-There is no configured bind address yet; the actix-web convention (and the project skill's example) is `127.0.0.1:8080`.
+Config is env-only: `API_KEY`, `DASHBOARD_PASSWORD`, `ALLOWED_HOST`, `APP_HOST`,
+`APP_PORT` (default 3000), `DB_DATABASE`. See the README tables.
 
 ## Development Conventions
 
-Inferred from the existing code and the bundled actix-web skill (`.agents/skills/actix-web/SKILL.md` — consult it, and `advanced.md`, for framework patterns):
+- **Validation pipeline** (`handlers/backup.rs` `rows_from_body`): envelope decode →
+  `validate_rows(spec)` (unknown keys, then required/enum in spec order, then the
+  table's `row_check`) → duplicate id → typed `rows_into`. First violation wins; 400
+  message formats are part of the contract — change them only with the app.
+- **Nullable field:** `#[serde(default)] Option<T>` in `models.rs` plus
+  `required: false` in the spec. **Enum:** serde-renamed Rust enum, `enum_values` in
+  the spec, str↔enum mapping in `store/sqlite.rs`. **Cross-field rule:** a
+  `row_check` fn on the `TableSpec`.
+- **Migrations:** add a new timestamped file in `src/store/migrations/`; never edit
+  an applied one (sqlx checksums). SQLite can't drop NOT NULL in place → rebuild the
+  table (create `_new`, copy, drop, rename, recreate indexes), as in 000006. Add a
+  migration test from the previous schema's rows (see `sqlite.rs` tests).
+- **Tests:** contract tests write the schema version literally (`"7"`) on purpose.
+  Test names describe behaviour (`..._rejects_..._with_400`).
+- Handlers are async; share state via `web::Data<Arc<dyn Store>>`; errors via
+  `ApiError` (`ResponseError`). No `unwrap()` outside tests.
 
-- **Routing:** prefer attribute macros (`#[get("/path")]`, `#[post("/path")]`) and register handlers with `App::new().service(...)`; use `.route()` for non-macro handlers.
-- **Extractors:** use `web::Path`, `web::Query`, `web::Json`, `web::Data` instead of manual parsing.
-- **Async:** handlers are `async fn ... -> impl Responder`; entry point should use `#[actix_web::main]`. Never do blocking I/O in handlers — use `web::block()`.
-- **State:** share state via `web::Data<Arc<T>>`; avoid per-request cloning and global mutable state.
-- **Errors:** implement `ResponseError` for custom error types rather than returning generic messages.
-- **Formatting:** the current `main.rs` is minified onto one line — reformat with `cargo fmt` when touching it; follow standard rustfmt style going forward.
-- **Dependencies:** verify a crate is in `Cargo.toml` before using it; only actix-web is present today (serde/tokio etc. must be added explicitly if needed).
+## Release and Deployment
+
+- A push to `main` whose head commit is `chore(release): X version` creates tag and
+  release X and triggers `ghcr-publish.yml` (fmt/clippy/test gate, then the image).
+  Keep `Cargo.toml`'s version aligned with X. CI runs only at release time.
+- Upgrades that migrate the DB are not reversible in place: an older binary refuses
+  a DB with unknown applied migrations. The README's "Upgrading" section tells users
+  to `sqlite3 .backup` first; keep it current for each schema bump.
 
 ## Agent Notes
 
-- **Mandatory:** before thinking about or writing any code change, every agent MUST load the project skills `actix-web` and `rust-best-practices` via the Skill tool (`skill: "actix-web"`, `skill: "rust-best-practices"`). No exceptions — this applies to every modification, however small.
-- The skill covers routing, extractors, middleware, state, and WebSocket; `advanced.md` covers custom middleware, error types, and graceful shutdown.
-- Nothing is committed to git yet (all files untracked); do not commit or stage without being asked.
-- When adding domain (backup) logic, introduce tests alongside it — there is no existing test harness to extend.
+- **Mandatory:** before thinking about or writing any code change, every agent MUST
+  load the project skills `actix-web` and `rust-best-practices` via the Skill tool
+  (`skill: "actix-web"`, `skill: "rust-best-practices"`). No exceptions — this applies
+  to every modification, however small.
+- Do not commit, push or release without being asked.
