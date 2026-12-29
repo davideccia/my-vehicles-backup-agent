@@ -15,9 +15,9 @@
 
 > Single-binary backup agent for the **My Vehicles** app, written in Rust on [actix-web 4](https://actix.rs/).
 
-Speaks the frozen wire contract of the **My Vehicles** Flutter app
-(`~/www/my_vehicles`): same routes, same JSON shapes, same status codes.
-Backup JSON produced by the app restores unchanged.
+Speaks the frozen wire contract of the companion **My Vehicles** Flutter app:
+same routes, same JSON shapes, same status codes. Backup JSON produced by the
+app restores unchanged.
 
 ## Features
 
@@ -41,7 +41,7 @@ Backup JSON produced by the app restores unchanged.
 With Docker Compose (recommended):
 
 ```bash
-cp .env.example .env   # then set a real API_KEY
+cp .env.example .env   # set API_KEY, plus DASHBOARD_PASSWORD for the dashboard
 docker compose up -d --build
 ```
 
@@ -81,6 +81,10 @@ curl -H "x-api-key: your-secret" "http://localhost:3000/dashboard/stats?version=
 
 `{table}` is one of: `vehicles`, `vehicle_refuels`, `vehicle_service_types`,
 `vehicle_services`, `vehicle_service_reminders`.
+
+The browser-facing routes (`GET /dashboard`, `POST /dashboard/login`,
+`POST /dashboard/logout`) are not part of this machine-to-machine contract —
+see [Dashboard](#dashboard).
 
 Key semantics:
 
@@ -183,7 +187,7 @@ All configuration is env-only (full semantics in [Configuration](#configuration)
 ### docker run
 
 ```bash
-cp .env.example .env   # then set a real API_KEY
+cp .env.example .env   # set API_KEY, plus DASHBOARD_PASSWORD for the dashboard
 
 docker run -d --name backup-agent \
   --env-file .env \
@@ -232,6 +236,11 @@ docker compose up -d
 
 - `ALLOWED_HOST` is **defense in depth, not authentication**: the `Host`
   header is client-controlled. The API key remains the real gate.
+- The dashboard session cookie is `HttpOnly` and `SameSite=Lax`, with no
+  `Secure` flag on purpose: TLS terminates at the reverse proxy and plain
+  HTTP on a LAN must still work. Sessions are stateless (HMAC of the expiry
+  keyed with `DASHBOARD_PASSWORD`), so changing the password invalidates
+  every existing session.
 - The container runs as a non-root user; root is used only to fix bind-mount
   ownership in the entrypoint. No secrets are baked into the image.
 - The data is a single SQLite file — stop the container and copy it, or use
