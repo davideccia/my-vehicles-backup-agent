@@ -13,8 +13,8 @@ use crate::error::ApiError;
 use crate::store::Store;
 
 pub async fn stats(store: web::Data<Arc<dyn Store>>) -> Result<HttpResponse, ApiError> {
-    // Count order mirrors the Go dashboard controller; the short wire keys
-    // (`refuels`, `services`) are part of the frozen contract.
+    // The short wire keys (`refuels`, `services`) are part of the frozen
+    // contract.
     let vehicles = store.count_vehicles().await?;
     let refuels = store.count_vehicle_refuels().await?;
     let services = store.count_vehicle_services().await?;

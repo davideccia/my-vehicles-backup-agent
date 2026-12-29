@@ -1,8 +1,8 @@
 //! SQLite implementation of `Store` (Agent A, Phase 1A).
 //!
-//! Semantics mirror the Go reference `services.SyncTable`: one transaction
-//! per sync — select existing ids, compute `deleted_count`, delete-all,
-//! insert-all in chunks of ≤200 rows (SQLite bind-variable ceiling). Any
+//! Semantics: one transaction per sync — select existing ids, compute
+//! `deleted_count`, delete-all, insert-all in chunks of ≤200 rows (SQLite
+//! bind-variable ceiling). Any
 //! failure rolls back, leaving the table untouched. `fetch_*` returns the
 //! whole table unordered; `count_*` is `COUNT(*)`.
 
@@ -21,8 +21,8 @@ use crate::models::{
 };
 use crate::store::{Store, StoreError, SyncCounts};
 
-/// Go `chunkSize`: caps rows per INSERT statement to stay under SQLite's
-/// bind-variable ceiling (999) regardless of how many columns a table has.
+/// Caps rows per INSERT statement to stay under SQLite's bind-variable
+/// ceiling (999) regardless of how many columns a table has.
 const INSERT_CHUNK_SIZE: usize = 200;
 
 pub struct SqliteStore {
@@ -31,8 +31,7 @@ pub struct SqliteStore {
 
 impl SqliteStore {
     /// Connect to `path` (creating the file if needed) and run migrations.
-    /// Creates the parent directory if missing — an improvement over Go,
-    /// whose sqlite driver fails when the directory does not exist.
+    /// Creates the parent directory if missing.
     pub async fn connect(path: &str) -> Result<Self, StoreError> {
         // One-time startup work, not on the request path: std::fs is fine.
         if let Some(parent) = Path::new(path).parent()
@@ -89,7 +88,7 @@ impl RowId for VehicleServiceReminder {
 
 type InsertFuture<'a> = Pin<Box<dyn Future<Output = Result<(), sqlx::Error>> + Send + 'a>>;
 
-/// Full-table mirror in ONE transaction (Go `SyncTable`): select existing
+/// Full-table mirror in ONE transaction: select existing
 /// ids, count those absent from the payload, delete-all, then insert the
 /// payload in chunks. `table` is always a compile-time constant, never user
 /// input. Any error rolls the transaction back, leaving the table untouched.

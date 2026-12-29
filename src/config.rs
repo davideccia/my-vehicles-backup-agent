@@ -1,14 +1,14 @@
-//! Environment configuration, mirroring the Go agent's `.env` (Phase 0
-//! decision #2). FROZEN in Phase 0; Agent C owns this file in Phase 1.
+//! Environment configuration, env-only (Phase 0 decision #2). FROZEN in
+//! Phase 0; Agent C owns this file in Phase 1.
 
 /// The only accepted schema version (wire contract §1.1). Fixed constant,
-/// not configurable — matches `config/backup.go` in the Go reference.
+/// not configurable.
 pub const SCHEMA_VERSION: &str = "6";
 
 #[derive(Debug, Clone)]
 pub struct Config {
     /// `API_KEY` — shared secret for `x-api-key`. Empty (unset) means every
-    /// protected route rejects with 401 (Go parity).
+    /// protected route rejects with 401.
     pub api_key: String,
     /// `APP_HOST`, default `0.0.0.0` (LAN access).
     pub host: String,

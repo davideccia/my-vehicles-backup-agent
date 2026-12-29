@@ -2,7 +2,7 @@
 //!
 //! Use with `actix_web::middleware::from_fn(api_key)`. Reads the expected
 //! key from `req.app_data::<web::Data<Config>>()`. Constant-time compare
-//! (`subtle`); unset server key rejects everything protected (Go parity).
+//! (`subtle`); unset server key rejects everything protected.
 //! Failure → `ApiError::Unauthorized` (401 `{"error":"unauthorized"}`).
 
 use actix_web::body::BoxBody;
@@ -30,9 +30,9 @@ pub async fn api_key(
             .and_then(|value| value.to_str().ok())
             .unwrap_or("");
 
-        // An unset server key must reject every request — never fail open
-        // (Go parity). `[u8]::ct_eq` short-circuits to false on a length
-        // mismatch without comparing content, like Go's ConstantTimeCompare.
+        // An unset server key must reject every request — never fail open.
+        // `[u8]::ct_eq` short-circuits to false on a length mismatch without
+        // comparing content.
         !expected.is_empty() && bool::from(received.as_bytes().ct_eq(expected.as_bytes()))
     };
 

@@ -59,7 +59,7 @@ pub async fn schema_version(
 }
 
 /// Query shape for the GET version gate. `#[serde(default)]` makes an absent
-/// `version` param deserialize to `""` (Go `Query("version")` parity).
+/// `version` param deserialize to `""`.
 #[derive(serde::Deserialize)]
 struct VersionQuery {
     #[serde(default)]
@@ -68,7 +68,7 @@ struct VersionQuery {
 
 /// Peek only the body's `version` field. Malformed JSON, a missing field, or a
 /// non-string `version` all yield `""` — the strict decode in the handler is
-/// what reports malformed bodies, not this gate (Go parity).
+/// what reports malformed bodies, not this gate.
 fn peek_version(body: &[u8]) -> String {
     serde_json::from_slice::<serde_json::Value>(body)
         .ok()

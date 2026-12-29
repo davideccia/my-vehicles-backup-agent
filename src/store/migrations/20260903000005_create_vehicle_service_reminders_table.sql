@@ -1,4 +1,3 @@
--- Mirrors Go migration 20260903000005_create_vehicle_service_reminders_table.
 -- every is an interval in km or days.
 CREATE TABLE vehicle_service_reminders (
     id TEXT NOT NULL PRIMARY KEY,

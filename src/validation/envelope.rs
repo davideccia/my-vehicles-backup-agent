@@ -1,11 +1,11 @@
 //! Strict decode of the POST envelope `{"version":"6","data":[...]}`.
 //! FROZEN signatures in Phase 0; bodies implemented by Agent B (Phase 1B).
 //!
-//! Parity notes (Go `requests/envelope.go`):
+//! Rules:
 //! - Only `version` and `data` top-level keys are allowed; anything else →
 //!   400 `invalid request body: <detail>`.
 //! - `data` omitted or `null` behaves as an empty list (the table is wiped,
-//!   201 with `upserted_count: 0`) — Go decodes both to a nil slice.
+//!   201 with `upserted_count: 0`).
 //! - Unreadable body → `ApiError::InvalidBody` (400 `invalid_body`).
 
 use serde::Deserialize;
@@ -23,10 +23,10 @@ pub struct Envelope {
 }
 
 /// Decode-only wire shape. `deny_unknown_fields` rejects any top-level key
-/// other than `version`/`data` (Go `DisallowUnknownFields`). `version` is a
-/// plain `String` with `default`: missing → `""`, any non-string JSON value
-/// (number, bool, null, …) → decode error. `data` is `Option` so both omitted
-/// and `null` map to `None` → empty list (Go decodes both to a nil slice).
+/// other than `version`/`data`. `version` is a plain `String` with `default`:
+/// missing → `""`, any non-string JSON value (number, bool, null, …) → decode
+/// error. `data` is `Option` so both omitted and `null` map to `None` →
+/// empty list.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawEnvelope {
@@ -40,10 +40,9 @@ struct RawEnvelope {
 ///
 /// Every decode failure — malformed JSON, unknown top-level key, non-string
 /// `version`, non-array `data`, non-object row — becomes
-/// `BadRequest("invalid request body: <detail>")`, mirroring Go's
-/// `fmt.Errorf("invalid request body: %w", err)`. The `<detail>` wording is
-/// serde_json's (Go's `encoding/json` phrases it differently); the frozen
-/// contract pins the prefix, not the library-specific detail.
+/// `BadRequest("invalid request body: <detail>")`. The `<detail>` wording is
+/// serde_json's; the frozen contract pins the prefix, not the
+/// library-specific detail.
 pub fn decode_envelope(body: &[u8]) -> Result<Envelope, ApiError> {
     let raw: RawEnvelope = serde_json::from_slice(body)
         .map_err(|err| ApiError::BadRequest(format!("invalid request body: {err}")))?;
@@ -54,10 +53,10 @@ pub fn decode_envelope(body: &[u8]) -> Result<Envelope, ApiError> {
 }
 
 /// Convert validated raw rows into the concrete model type, rejecting JSON
-/// type mismatches (Go `Remarshal`). Row-level checks must run first.
+/// type mismatches. Row-level checks must run first.
 ///
 /// The first failing row wins: `collect` into `Result` short-circuits on the
-/// first `Err`, matching Go's single `json.Decode` over the whole slice.
+/// first `Err`.
 pub fn rows_into<T: DeserializeOwned>(rows: Vec<Row>) -> Result<Vec<T>, ApiError> {
     rows.into_iter()
         .map(|row| {

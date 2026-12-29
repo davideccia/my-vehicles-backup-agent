@@ -1,4 +1,3 @@
--- Mirrors Go migration 20260903000003_create_vehicle_refuels_table.
 -- date is a LocalDate as epoch-day integer; tank_status is 0-100%.
 CREATE TABLE vehicle_refuels (
     id TEXT NOT NULL PRIMARY KEY,

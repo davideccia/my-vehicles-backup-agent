@@ -3,7 +3,6 @@
 //! a real temporary SQLite database per test.
 //!
 //! Sources of truth:
-//! - Go reference `tests/feature/backup_test.go` (replicated 1:1 below);
 //! - wire contract §1.5/§1.6 (full backup/restore sequences in client
 //!   order: vehicles, vehicle_refuels, vehicle_services,
 //!   vehicle_service_types, vehicle_service_reminders);
@@ -24,7 +23,7 @@ use my_vehicles_backup_agent::store::Store;
 use my_vehicles_backup_agent::store::sqlite::SqliteStore;
 use serde_json::{Value, json};
 
-/// Matches the Go suite's `testAPIKey` (`.env`'s `API_KEY`).
+/// The test API key (`.env`'s `API_KEY`).
 const KEY: &str = "changeme";
 
 /// One fresh SQLite file per test, removed on drop (even on panic).
@@ -155,7 +154,7 @@ fn by_id(rows: &[Value]) -> Vec<Value> {
 }
 
 // Row builders. Optional fields are explicit `null` so POSTed rows compare
-// equal to GET output (Go models serialize nulls, no omitempty).
+// equal to GET output (models serialize nulls, never omit them).
 
 fn vehicle(id: &str, plate: &str) -> Value {
     json!({
@@ -212,7 +211,7 @@ fn reminder(id: &str, vehicle_id: &str, type_id: &str) -> Value {
     })
 }
 
-// ---- Go reference: tests/feature/backup_test.go (1:1 replicas) ----
+// ---- Core backup/restore contract tests ----
 
 #[actix_web::test]
 async fn post_then_get_round_trip() {
@@ -629,7 +628,7 @@ async fn null_data_wipes_table() {
     let (_db, app) = spawn!(KEY);
     post_ok!(app, "/backup/vehicles", vec![vehicle("v1", "AA111AA")]);
 
-    // Go decodes a null `data` to a nil slice: wipe, not 400.
+    // A null `data` decodes to an empty list: wipe, not 400.
     let res = test::call_service(
         &app,
         post_req(
@@ -946,10 +945,10 @@ async fn invalid_fuel_unit_enum_message() {
 }
 
 #[actix_web::test]
-async fn duplicate_empty_id_is_not_400_go_parity() {
+async fn duplicate_empty_id_is_not_400() {
     let (_db, app) = spawn!(KEY);
-    // Go guards `if dup != ""`: duplicate EMPTY ids skip the 400 check and
-    // fail at the DB layer (PK violation) → 500, not 400.
+    // Duplicate EMPTY ids skip the 400 check and fail at the DB layer
+    // (PK violation) → 500, not 400.
     let res = test::call_service(
         &app,
         post_req(
@@ -966,8 +965,8 @@ async fn duplicate_empty_id_is_not_400_go_parity() {
 #[actix_web::test]
 async fn payload_over_default_256kb_is_accepted() {
     let (_db, app) = spawn!(KEY);
-    // Go reads the body without a size limit; actix's 256 KB default must
-    // not reject real backups. Also exercises chunked inserts (>200 rows).
+    // No body size limit: actix's 256 KB default must not reject real
+    // backups. Also exercises chunked inserts (>200 rows).
     let rows: Vec<Value> = (0..2000)
         .map(|i| vehicle(&format!("v{i:04}"), &format!("AA{i:05}BB")))
         .collect();

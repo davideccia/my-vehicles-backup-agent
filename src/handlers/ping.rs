@@ -8,7 +8,7 @@ use crate::config::SCHEMA_VERSION;
 use crate::error::ApiError;
 
 /// Liveness probe: 200 `{"status":"ok"}` — no API key, no version gate
-/// (Go `health_controller.go`; used by the Docker HEALTHCHECK).
+/// (used by the Docker HEALTHCHECK).
 #[get("/healthcheck")]
 pub async fn healthcheck() -> HttpResponse {
     HttpResponse::Ok().json(json!({ "status": "ok" }))
@@ -21,9 +21,7 @@ pub async fn healthcheck() -> HttpResponse {
 /// Plain handler (no route macro): `configure_app` registers it on a
 /// `web::resource("/ping")` so the version gate can wrap that resource only.
 pub async fn ping() -> Result<HttpResponse, ApiError> {
-    // UTC, ISO-8601, millisecond precision, literal `Z` — matches the Go
-    // `time.Now().UTC().Format("2006-01-02T15:04:05.000Z")` and the NestJS
-    // reference's `new Date().toISOString()`.
+    // UTC, ISO-8601, millisecond precision, literal `Z`.
     let timestamp = chrono::Utc::now()
         .format("%Y-%m-%dT%H:%M:%S%.3fZ")
         .to_string();

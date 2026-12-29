@@ -30,8 +30,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/my_vehicles-backup-agent /tmp/my_vehicles-backup-agent
 
 # ─── Runtime ──────────────────────────────────────────────────────────────────
-# Same base as the Go reference (alpine:3.24). Only wget (HEALTHCHECK) and
-# su-exec (privilege drop in the entrypoint) are added.
+# Only wget (HEALTHCHECK) and su-exec (privilege drop in the entrypoint)
+# are added.
 FROM alpine:3.24
 
 RUN apk add --no-cache wget su-exec \
@@ -48,8 +48,8 @@ COPY --from=builder --chown=appuser:appgroup /tmp/my_vehicles-backup-agent /www/
 RUN mkdir -p /www/storage/database \
     && chown -R appuser:appgroup /www/storage
 
-# Bind-mount ownership fix, Go-parity (entrypoint.sh): Docker creates bind
-# mounts as root when the host directory doesn't already exist. Stay root
+# Bind-mount ownership fix: Docker creates bind mounts as root when the
+# host directory doesn't already exist. Stay root
 # just long enough to chown the storage tree, then drop to the unprivileged
 # appuser. `exec` makes the server PID 1, so `docker stop` signals reach it
 # directly (correct graceful shutdown).
@@ -66,14 +66,13 @@ EOF
 EXPOSE 3000
 
 # SQLite data directory; compose.yml bind-mounts it separately from the
-# rest of storage/ (Go parity).
+# rest of storage/.
 VOLUME ["/www/storage/database"]
 
 # Hits GET /healthcheck — unauthenticated and unversioned, unlike /ping.
-# Timing mirrors the Go reference. Unlike Go's net/http (which auto-answers
-# HEAD for GET handlers), actix-web returns 405 for HEAD on a GET-only route,
-# so this uses a real GET (`wget -O /dev/null`) instead of Go's `--spider`.
-# NOTE: the port is baked at 3000 even if APP_PORT is overridden (Go parity).
+# actix-web returns 405 for HEAD on a GET-only route, so this uses a real
+# GET (`wget -O /dev/null`) instead of `--spider`.
+# NOTE: the port is baked at 3000 even if APP_PORT is overridden.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 \
   CMD wget -q -O /dev/null http://127.0.0.1:3000/healthcheck || exit 1
 

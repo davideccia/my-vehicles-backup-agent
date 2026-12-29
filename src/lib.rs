@@ -28,7 +28,7 @@ use crate::store::Store;
 /// - `/dashboard/stats` + `/backup/*`: host gate, then API key, then version
 ///   gate. The last `.wrap` runs first, so
 ///   `.wrap(schema_version).wrap(api_key).wrap(allowed_host)` checks the host
-///   first, then the key (Go group order), then the version.
+///   first, then the key, then the version.
 ///
 /// Callers add `.wrap(Logger::default())` themselves (main.rs and the
 /// contract suite both do): Logger changes the response body type, which
@@ -48,8 +48,8 @@ pub fn configure_app(
     App::new()
         .app_data(config)
         .app_data(store)
-        // Go reads the request body without a size limit; actix defaults to
-        // 256 KB, which real backups can exceed.
+        // No body size limit: actix defaults to 256 KB, which real backups
+        // can exceed.
         .app_data(web::PayloadConfig::new(usize::MAX))
         .service(ping::healthcheck)
         .service(

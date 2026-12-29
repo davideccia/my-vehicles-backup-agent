@@ -1,7 +1,7 @@
 //! The ten `/backup/{table}` routes (Agent D, Phase 1D).
 //! FROZEN signatures in Phase 0.
 //!
-//! POST flow (Go `postTable`): read body → `decode_envelope` →
+//! POST flow: read body → `decode_envelope` →
 //! `validate_rows(spec)` → `duplicate_id` → `rows_into::<T>` →
 //! `Store::sync_*` → 201 `{"upserted_count":N,"deleted_count":M}`.
 //! Validation failures → 400; store failures → 500 `internal_error`.
@@ -117,14 +117,14 @@ pub async fn get_vehicle_service_reminders(
     Ok(table_response(&query.version, rows))
 }
 
-/// Shared POST pipeline (Go `postTable`): envelope decode → per-row spec
+/// Shared POST pipeline: envelope decode → per-row spec
 /// checks → duplicate-id → typed conversion. First violation wins (400).
 fn rows_from_body<T: DeserializeOwned>(body: &[u8], spec: &TableSpec) -> Result<Vec<T>, ApiError> {
     let env = decode_envelope(body)?;
     validate_rows(&env.data, spec)?;
-    // Go guards `if dup != ""`: a duplicate *empty* id is not a 400 there
-    // (missing ids fail the required check; non-string ids fail rows_into).
-    // `duplicate_id` yields Some("") for that case, so filter it out.
+    // A duplicate *empty* id is not a 400 (missing ids fail the required
+    // check; non-string ids fail rows_into). `duplicate_id` yields Some("")
+    // for that case, so filter it out.
     if let Some(dup) = duplicate_id(&env.data).filter(|id| !id.is_empty()) {
         return Err(ApiError::BadRequest(format!(
             "duplicate id \"{dup}\" in payload"
@@ -142,7 +142,7 @@ fn created_response(counts: SyncCounts) -> HttpResponse {
 }
 
 /// 200 `{"version":"<request version>","data":[rows]}` — the query's version
-/// is echoed verbatim, never hardcoded (Go `getTable`).
+/// is echoed verbatim, never hardcoded.
 fn table_response<T: Serialize>(version: &str, rows: Vec<T>) -> HttpResponse {
     HttpResponse::Ok().json(json!({ "version": version, "data": rows }))
 }
@@ -1129,7 +1129,7 @@ mod tests {
 
     #[actix_web::test]
     async fn post_vehicles_does_not_reject_duplicate_empty_id() {
-        // Go parity (`if dup != ""`): a duplicate *empty* id is not a 400.
+        // A duplicate *empty* id is not a 400.
         // Empty strings pass the required check, so both rows reach the
         // store and the sync succeeds with 201.
         let mut store = MockStore::new();

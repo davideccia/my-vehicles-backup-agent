@@ -33,7 +33,7 @@ impl From<sqlx::Error> for StoreError {
     }
 }
 
-/// Semantics (wire contract §1.2, Go `services.SyncTable`):
+/// Semantics (wire contract §1.2):
 /// - `sync_*`: replace the table's full content in ONE transaction
 ///   (delete-all + insert-all is fine; no server-managed columns). Empty
 ///   rows wipe the table. `deleted_count` = pre-existing rows whose id is

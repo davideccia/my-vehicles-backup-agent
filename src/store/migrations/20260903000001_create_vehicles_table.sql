@@ -1,5 +1,4 @@
--- Mirrors Go migration 20260903000001_create_vehicles_table.
--- TEXT ids with varchar(36) semantics; no foreign keys (parity).
+-- TEXT ids with varchar(36) semantics; no foreign keys.
 CREATE TABLE vehicles (
     id TEXT NOT NULL PRIMARY KEY,
     plate_number TEXT NOT NULL,

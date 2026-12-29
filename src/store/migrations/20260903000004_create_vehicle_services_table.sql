@@ -1,4 +1,3 @@
--- Mirrors Go migration 20260903000004_create_vehicle_services_table.
 -- date is a LocalDate as epoch-day integer.
 CREATE TABLE vehicle_services (
     id TEXT NOT NULL PRIMARY KEY,

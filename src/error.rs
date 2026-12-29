@@ -18,7 +18,7 @@ pub enum ApiError {
     #[error("invalid body")]
     InvalidBody,
     /// 401 `{"error":"unauthorized"}` — missing/wrong `x-api-key`, or the
-    /// server key is unset (Go parity: unset key rejects everything).
+    /// server key is unset (an unset key rejects everything).
     #[error("unauthorized")]
     Unauthorized,
     /// 403 `{"error":"forbidden"}` — the request's `Host` header does not

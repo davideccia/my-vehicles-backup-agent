@@ -1,11 +1,11 @@
-//! Per-table field specs + row validation (Go `requests/table_spec.go` and
-//! `backup_specs.go`). FROZEN in Phase 0; bodies implemented by Agent B.
+//! Per-table field specs + row validation. FROZEN in Phase 0; bodies
+//! implemented by Agent B.
 //!
-//! Exact 400 message formats (Go parity):
+//! Exact 400 message formats:
 //! - unknown row field:   `data[{i}]: unknown field "{key}"`
 //! - missing/null required: `data[{i}]: "{name}" is required`
 //! - enum mismatch:       `data[{i}]: "{name}" must be one of [PETROL DIESEL]`
-//!   (Go `%v` of a string slice: space-separated inside brackets)
+//!   (space-separated inside brackets)
 //! - duplicate id:        `duplicate id "{id}" in payload`
 //!
 //! Check order per row: unknown keys first, then required/enum in spec
@@ -226,8 +226,8 @@ pub static VEHICLE_SERVICE_REMINDER_SPEC: TableSpec = TableSpec {
 /// Required = present AND non-null; JSON type checks happen later in
 /// `rows_into`. Enum check applies only to present, non-null values.
 ///
-/// Per row the order matches Go `ValidateRows`: every unknown key is rejected
-/// before any required/enum check, then fields are checked in spec order.
+/// Per row, every unknown key is rejected before any required/enum check,
+/// then fields are checked in spec order.
 pub fn validate_rows(rows: &[Row], spec: &TableSpec) -> Result<(), ApiError> {
     for (i, row) in rows.iter().enumerate() {
         for key in row.keys() {
@@ -239,7 +239,7 @@ pub fn validate_rows(rows: &[Row], spec: &TableSpec) -> Result<(), ApiError> {
         }
 
         for field in spec.fields {
-            // Present AND non-null; `null` is treated like missing (Go parity).
+            // Present AND non-null; `null` is treated like missing.
             let value = row.get(field.name).filter(|value| !value.is_null());
 
             if field.required && value.is_none() {
@@ -255,8 +255,7 @@ pub fn validate_rows(rows: &[Row], spec: &TableSpec) -> Result<(), ApiError> {
             let Some(value) = value else {
                 continue;
             };
-            // A non-string value fails the enum check with the same message
-            // (Go: failed `val.(string)` type assertion).
+            // A non-string value fails the enum check with the same message.
             let allowed = value
                 .as_str()
                 .is_some_and(|s| field.enum_values.contains(&s));
@@ -273,13 +272,12 @@ pub fn validate_rows(rows: &[Row], spec: &TableSpec) -> Result<(), ApiError> {
 }
 
 /// First id appearing more than once, or `None`. Non-string/missing ids count
-/// as `""` (Go parity).
+/// as `""`.
 ///
-/// Go's caller guards with `if dup != ""`, so a duplicate *empty* id is not
-/// reported there: missing ids are already rejected by the required check,
-/// and non-string ids pass the required check but fail later in `rows_into`.
-/// To stay byte-for-byte compatible, the handler should likewise ignore
-/// `Some("")` (e.g. `.filter(|id| !id.is_empty())`) before formatting
+/// A duplicate *empty* id is not a 400: missing ids are already rejected by
+/// the required check, and non-string ids pass the required check but fail
+/// later in `rows_into`. The handler must therefore ignore `Some("")` (e.g.
+/// `.filter(|id| !id.is_empty())`) before formatting
 /// `duplicate id "{id}" in payload`.
 pub fn duplicate_id(rows: &[Row]) -> Option<String> {
     let mut seen = std::collections::HashSet::with_capacity(rows.len());

@@ -6,11 +6,9 @@
 
 > Single-binary backup agent for the **My Vehicles** app, written in Rust on [actix-web 4](https://actix.rs/).
 
-A behavior-compatible replacement for the original Go/Goravel agent: same
-routes, same JSON shapes, same status codes as the wire contract spoken by the
-Flutter app (`~/www/my_vehicles`) and the Kotlin app before it. Backup JSON
-produced by either client restores unchanged, and data written by this agent
-is readable by the original Go agent's clients.
+Speaks the frozen wire contract of the **My Vehicles** Flutter app
+(`~/www/my_vehicles`): same routes, same JSON shapes, same status codes.
+Backup JSON produced by the app restores unchanged.
 
 ## Features
 

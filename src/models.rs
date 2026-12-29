@@ -2,8 +2,7 @@
 //!
 //! FROZEN in Phase 0 — shared by all workstreams. Field names are snake_case
 //! on the wire; dates are epoch-day integers; optional fields accept omitted
-//! or `null` on input and serialize as `null` on output (Go parity: the Go
-//! models have no `omitempty`).
+//! or `null` on input and serialize as `null` on output (never omitted).
 
 use serde::{Deserialize, Serialize};
 
