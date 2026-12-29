@@ -111,6 +111,69 @@ Environment variables only — no config file:
 `RUST_LOG` is honored for log filtering (default `info`); it is optional and
 not part of the contract.
 
+## Deployment
+
+Every release publishes the image to GHCR via the
+[`ghcr-publish`](.github/workflows/ghcr-publish.yml) workflow:
+`ghcr.io/davideccia/my-vehicles-backup-agent`, tagged `:latest` plus one tag
+per version. The container runs as non-root, has a built-in healthcheck on
+`/healthcheck`, and keeps its data in `/www/storage/database`.
+
+### Environment variables
+
+All configuration is env-only (full semantics in [Configuration](#configuration)):
+
+| Variable | Example | Purpose |
+|---|---|---|
+| `API_KEY` | `a-long-random-secret` | Shared secret for the `x-api-key` header. Set a real value: if empty, every protected route returns 401. |
+| `ALLOWED_HOST` | `https://backup.example.com` | Optional host gate for use behind a reverse proxy; empty disables it. |
+| `APP_HOST` | `0.0.0.0` | Bind address. Keep `0.0.0.0` in Docker so the published port is reachable. |
+| `APP_PORT` | `3000` | Bind port. The healthcheck is baked at 3000 — remap the *host* port instead of changing this. |
+| `DB_DATABASE` | `storage/database/database.sqlite` | SQLite path relative to `/www`. Keep it inside the mounted volume so data survives container replacement. |
+| `RUST_LOG` | `info` | Optional log filter (default `info`). |
+
+### docker run
+
+```bash
+cp .env.example .env   # then set a real API_KEY
+
+docker run -d --name backup-agent \
+  --env-file .env \
+  -p 3000:3000 \
+  -v ./data/sqlite:/www/storage/database \
+  --restart unless-stopped \
+  ghcr.io/davideccia/my-vehicles-backup-agent:latest
+```
+
+The bind mount keeps the database on the host (`./data/sqlite`); the
+entrypoint fixes its ownership, then drops to the non-root user. Migrations
+run automatically at startup — no setup step.
+
+### docker compose
+
+The repo's [compose.yml](compose.yml) builds from source
+(`docker compose up -d --build`). To run the published image instead:
+
+```yaml
+services:
+  app:
+    image: ghcr.io/davideccia/my-vehicles-backup-agent:latest
+    ports:
+      - "3000:3000"
+    env_file: .env
+    volumes:
+      - ./data/sqlite:/www/storage/database
+    restart: unless-stopped
+```
+
+```bash
+docker compose up -d
+```
+
+> [!TIP]
+> In production pin a version tag (e.g. `:1.0.0`) rather than `:latest`.
+> If the GHCR package is private, run `docker login ghcr.io` first.
+
 ## Security
 
 > [!WARNING]
